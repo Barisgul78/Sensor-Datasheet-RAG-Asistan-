@@ -16,6 +16,22 @@ def pdf_metni_cikar(pdf_yolu: str) -> str:
                 tum_metin += sayfa_metni + "\n"
     return tum_metin;
 
-from pdf_okuyucu import pdf_metni_cikar
+
+def metni_parcala(metin: str, parca_uzunlugu: int = 500, ortusme: int = 50) -> list[str]:
+    """Metni sabit uzunlukta, birbiriyle ortusen parcalara boler."""
+    parcalar = []
+    baslangic = 0
+    while baslangic < len(metin):
+        bitis = baslangic + parca_uzunlugu
+        parcalar.append(metin[baslangic:bitis])
+        baslangic += parca_uzunlugu - ortusme
+    return parcalar
+
+
+
 metin = pdf_metni_cikar(r"datasheets/ornek.pdf")
-print(metin[:500])
+print(metin[:500]);
+
+parcalar = metni_parcala(metin)
+print(len(parcalar))
+print(parcalar[1])
