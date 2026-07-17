@@ -8,9 +8,10 @@ from sentence_transformers import SentenceTransformer
 
 from pdf_okuyucu import pdf_metni_cikar, metni_parcala
 
-# Kucuk ve hizli, yerel/ucretsiz calisan bir embedding modeli secildi
-# (ogrenme amacli proje icin agir modellere gerek yok).
-MODEL_ADI = "all-MiniLM-L6-v2"
+# Cok dilli model secildi: datasheet Ingilizce ama sorular Turkce soruluyor.
+# all-mpnet-base-v2 sadece Ingilizce oldugu icin Turkce soru - Ingilizce metin
+# eslesmesi zayifti (alakasiz chunk'lar donuyordu).
+MODEL_ADI = "paraphrase-multilingual-mpnet-base-v2"
 
 
 def chunklari_kaydet(parcalar: list[str], koleksiyon) -> None:

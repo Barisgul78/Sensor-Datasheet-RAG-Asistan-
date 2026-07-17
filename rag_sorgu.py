@@ -3,6 +3,7 @@ RAG sorgu akisi: kullanicidan soru alir, ChromaDB'de en alakali chunk'lari
 bulur, bunlari baglam olarak Gemini API'ye gonderip cevap alir.
 """
 import os
+import sys
 
 import chromadb
 from dotenv import load_dotenv
@@ -28,7 +29,7 @@ if not API_KEY:
 GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 
 
-def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_sonuc: int = 6) -> list[str]:
+def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_sonuc: int = 8) -> list[str]:
     """Soruyu embed edip ChromaDB'de en yakin n_sonuc chunk'i dondurur."""
     soru_embedding = model.encode([soru]).tolist()
     sonuc = koleksiyon.query(query_embeddings=soru_embedding, n_results=n_sonuc)
@@ -36,6 +37,10 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_s
 
 
 if __name__ == "__main__":
+    # Windows konsolu (cp1254 vb.) datasheet'teki bazi ozel unicode
+    # karakterleri basarken cokebiliyordu, o yuzden utf-8'e zorlaniyor.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     client = chromadb.PersistentClient(path="./chroma_db")
     koleksiyon = client.get_collection("datasheet_chunks")
 
