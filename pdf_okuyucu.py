@@ -34,4 +34,4 @@ if __name__ == "__main__":
 
     parcalar = metni_parcala(metin)
     print(len(parcalar))
-    print(parcalar[1])
+    print(parcalar[1])  # 0-128 arasında değer alıyor.
