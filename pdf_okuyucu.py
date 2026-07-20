@@ -6,18 +6,21 @@ tek bir string olarak elde etmek.
 import pdfplumber
 
 
-def pdf_metni_cikar(pdf_yolu: str) -> str:
-    """PDF dosyasindaki tum sayfalarin metnini okuyup tek bir string olarak dondurur."""
-    sayfa_metinleri = []
+def pdf_metni_cikar(pdf_yolu: str) -> list[tuple[int, str]]:
+    """PDF dosyasindaki her sayfanin metnini (sayfa_no, metin) ciftleri olarak dondurur.
+
+    Sayfa numarasi, chunk'lara metadata olarak eklenebilmesi icin korunuyor.
+    """
+    sayfalar = []
     with pdfplumber.open(pdf_yolu) as pdf:
-        for sayfa in pdf.pages:
+        for i, sayfa in enumerate(pdf.pages, start=1):
             sayfa_metni = sayfa.extract_text()
             if sayfa_metni:
-                sayfa_metinleri.append(sayfa_metni)
-    return "\n".join(sayfa_metinleri)
+                sayfalar.append((i, sayfa_metni))
+    return sayfalar
 
 
-def metni_parcala(metin: str, parca_uzunlugu: int = 500, ortusme: int = 50) -> list[str]:
+def metni_parcala(metin: str, parca_uzunlugu: int = 1000, ortusme: int = 150) -> list[str]:
     """Metni sabit uzunlukta, birbiriyle ortusen parcalara boler."""
     parcalar = []
     baslangic = 0
@@ -29,9 +32,10 @@ def metni_parcala(metin: str, parca_uzunlugu: int = 500, ortusme: int = 50) -> l
 
 
 if __name__ == "__main__":
-    metin = pdf_metni_cikar(r"datasheets/ornek.pdf")
-    print(metin[:500])
+    sayfalar = pdf_metni_cikar(r"datasheets/ornek.pdf")
+    print(f"{len(sayfalar)} sayfa okundu. Ilk sayfa:")
+    print(sayfalar[0][1][:500])
 
-    parcalar = metni_parcala(metin)
+    parcalar = metni_parcala(sayfalar[0][1])
     print(len(parcalar))
-    print(parcalar[1])  # 0-128 arasında değer alıyor.
+    print(parcalar[1])

@@ -29,11 +29,11 @@ if not API_KEY:
 GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 
 
-def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_sonuc: int = 8) -> list[str]:
-    """Soruyu embed edip ChromaDB'de en yakin n_sonuc chunk'i dondurur."""
+def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_sonuc: int = 8):
+    """Soruyu embed edip ChromaDB'de en yakin n_sonuc chunk'i, metadata'siyla dondurur."""
     soru_embedding = model.encode([soru]).tolist()
     sonuc = koleksiyon.query(query_embeddings=soru_embedding, n_results=n_sonuc)
-    return sonuc["documents"][0]
+    return sonuc["documents"][0], sonuc["metadatas"][0], sonuc["distances"][0]
 
 
 if __name__ == "__main__":
@@ -49,13 +49,24 @@ if __name__ == "__main__":
 
     soru = input("Sorunuzu yazin: ")
 
-    chunklar = alakali_chunklari_bul(soru, koleksiyon, model)
-    print("BULUNAN CHUNKLAR:\n", chunklar)   # <-- bunu ekle
-    baglam = "\n\n".join(chunklar)
+    chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
+    print("BULUNAN CHUNKLAR (sayfa, mesafe):")
+    for meta, dist in zip(metadatalar, distanceler):
+        print(f"  Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
 
-    prompt = f"""Asagidaki baglami kullanarak soruyu yanitla:
+    # Her chunk "Kaynak N (Sayfa X)" etiketiyle veriliyor ki model hangi
+    # bilginin hangi kaynaktan geldigini ayirt edebilsin ve birden fazla
+    # kaynagi birlikte degerlendirebilsin.
+    baglam = "\n\n".join(
+        f"Kaynak {i + 1} (Sayfa {meta['sayfa']}):\n{chunk}"
+        for i, (chunk, meta) in enumerate(zip(chunklar, metadatalar))
+    )
 
-Baglam:
+    prompt = f"""Asagidaki kaynaklari kullanarak soruyu yanitla. Cevap birden
+fazla kaynaktan gelen bilgiyi birlestirmeyi gerektirebilir; tum kaynaklari
+dikkatlice incele ve ilgili tum bilgiyi cevaba dahil et. Bir tabloda birden
+fazla ornek/satir varsa, hangisinin soruyla eslestigini acikca belirt.
+
 {baglam}
 
 Soru: {soru}"""
