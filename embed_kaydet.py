@@ -42,7 +42,11 @@ if __name__ == "__main__":
 
     # Veri diske kalici kaydedilsin diye PersistentClient kullanildi.
     client = chromadb.PersistentClient(path="./chroma_db")
-    koleksiyon = client.get_or_create_collection("datasheet_chunks")
+    # cosine mesafe: L2'nin aksine vektor uzunlugunu degil yonunu (anlamsal
+    # benzerligi) olcuyor, mesafe skorlari da 0-2 araligina sikisip yorumlanabilir oluyor.
+    koleksiyon = client.get_or_create_collection(
+        "datasheet_chunks", metadata={"hnsw:space": "cosine"}
+    )
 
     chunklari_kaydet(parcalar, metadata_listesi, koleksiyon)
     print(f"{koleksiyon.count()} chunk ChromaDB'ye kaydedildi.")
