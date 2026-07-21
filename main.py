@@ -31,6 +31,7 @@ request = "Karbon monoksit sensorlerinin calisma prensibi nedir?"
 response= client.models.generate_content(
     model=MODEL_ADI,
     contents=request,
+    
 )
 
 print("Soru:", request)

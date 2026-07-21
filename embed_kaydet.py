@@ -8,7 +8,13 @@ import os
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-from pdf_okuyucu import pdf_metni_cikar, metni_parcala
+from pdf_okuyucu import (
+    birlesik_metin_olustur,
+    isaretleri_temizle,
+    metni_parcala,
+    pdf_metni_cikar,
+    sayfa_araligi_bul,
+)
 
 # Cok dilli model secildi: datasheet Ingilizce ama sorular Turkce soruluyor.
 # all-mpnet-base-v2 sadece Ingilizce oldugu icin Turkce soru - Ingilizce metin
@@ -29,16 +35,17 @@ if __name__ == "__main__":
     PDF_YOLU = r"datasheets/ornek.pdf"
     sayfalar = pdf_metni_cikar(PDF_YOLU)
 
-    # Chunk'lama sayfa sayfa yapiliyor: bir chunk birden fazla sayfaya
-    # yayilmiyor, boylece her chunk'a dogru sayfa numarasi etiketlenebiliyor.
-    parcalar = []
-    metadata_listesi = []
-    for sayfa_no, sayfa_metni in sayfalar:
-        sayfa_parcalari = metni_parcala(sayfa_metni)
-        parcalar.extend(sayfa_parcalari)
-        metadata_listesi.extend(
-            {"sayfa": sayfa_no, "kaynak": os.path.basename(PDF_YOLU)} for _ in sayfa_parcalari
-        )
+    # Tum sayfalar [PAGE_N] isaretleriyle tek metinde birlestirilip chunk'lama
+    # dokuman genelinde yapiliyor: bir konu/tablo iki sayfaya yayilsa bile
+    # sayfa sinirinda zorla kesilmiyor. Sayfa numarasi, chunk icindeki
+    # isaretlerden sonradan cikariliyor (tek sayfa "10", aralik "10-11").
+    birlesik = birlesik_metin_olustur(sayfalar)
+    ham_parcalar = metni_parcala(birlesik)
+
+    parcalar = [isaretleri_temizle(p) for p in ham_parcalar]
+    metadata_listesi = [
+        {"sayfa": sayfa_araligi_bul(p), "kaynak": os.path.basename(PDF_YOLU)} for p in ham_parcalar
+    ]
 
     # Veri diske kalici kaydedilsin diye PersistentClient kullanildi.
     client = chromadb.PersistentClient(path="./chroma_db")
