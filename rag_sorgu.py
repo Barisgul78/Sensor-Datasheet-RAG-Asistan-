@@ -67,6 +67,13 @@ fazla kaynaktan gelen bilgiyi birlestirmeyi gerektirebilir; tum kaynaklari
 dikkatlice incele ve ilgili tum bilgiyi cevaba dahil et. Bir tabloda birden
 fazla ornek/satir varsa, hangisinin soruyla eslestigini acikca belirt.
 
+Farkli cumle/bolumlerdeki bilgileri sebep-sonuc veya baglacla ("bu nedenle",
+"bu yuzden") birlestirme - kaynakta acikca yazmiyorsa baglantiyi kurma. Ayni
+konuda birden fazla farkli sayisal esik varsa, bunlari ayri ayri sun; hicbirini
+digerinin sebebi/sonucu gibi sunma veya birlestirip yeni bir aralik turetme.
+Kaynakta hic gecmeyen sayi/deger/esik uretme veya var olan sayilari birlestirip
+yeni bir sonuc turetme. Kaynakta yoksa "bu bilgi kaynaklarda yok" de.
+
 {baglam}
 
 Soru: {soru}"""
