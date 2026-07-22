@@ -31,26 +31,44 @@ GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 # Dinamik top-k ayarlari: sabit n_sonuc yerine mesafe esigine gore degisken
 # sayida chunk donduruluyor, dogru chunk sabit siranin disinda kalirsa
 # (orn. 9. veya 10. sirada) kaybolmasin diye.
-HAVUZ_BOYUTU = 30  # once genis bir aday havuzu cekiliyor
+PER_KAYNAK_K = 5  # her PDF'ten ayri ayri cekilecek en yakin chunk sayisi
 MESAFE_ESIGI = 0.55  # cosine mesafede bu esigin altindaki her chunk alinir (dusuk = iyi)
 MIN_CHUNK = 20 # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
 MAX_CHUNK = 25  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
 
 
+def kaynak_listesi_al(koleksiyon) -> list[str]:
+    """Koleksiyondaki tum benzersiz PDF (kaynak) adlarini dondurur."""
+    tum_metadatalar = koleksiyon.get(include=["metadatas"])["metadatas"]
+    return sorted({meta["kaynak"] for meta in tum_metadatalar})
+
+
 def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     """Soruyu embed edip ChromaDB'de mesafe esigine gore degisken sayida chunk dondurur.
 
-    Sabit top-k yerine: genis bir havuz cekilir, esik altindaki chunklar
-    alinir; esik cok az/cok fazla chunk gecirirse MIN_CHUNK/MAX_CHUNK ile
-    sinirlanir.
+    Tek ortak havuz yerine her PDF'ten ayri ayri en yakin PER_KAYNAK_K chunk
+    cekilip birlestiriliyor. Aksi halde chunk sayisi fazla olan bir PDF (orn.
+    85 chunk'lik bir manuel) ortak havuzun buyuk kismini kaplayip chunk sayisi
+    az olan bir PDF'in (orn. 7 chunk'lik bir datasheet) tek alakali chunk'ini
+    disarida birakabiliyor - bu gercekten yasandi ve dogru cevap kayboluyordu.
+    Birlestirilen havuz mesafeye gore siralanip esik/MIN_CHUNK/MAX_CHUNK
+    mantigi ayni sekilde uygulanir.
     """
     soru_embedding = model.encode([soru]).tolist()
-    sonuc = koleksiyon.query(query_embeddings=soru_embedding, n_results=HAVUZ_BOYUTU)
-    chunklar, metadatalar, distanceler = (
-        sonuc["documents"][0],
-        sonuc["metadatas"][0],
-        sonuc["distances"][0],
-    )
+
+    tum_chunklar, tum_metadatalar, tum_distanceler = [], [], []
+    for kaynak in kaynak_listesi_al(koleksiyon):
+        sonuc = koleksiyon.query(
+            query_embeddings=soru_embedding, n_results=PER_KAYNAK_K, where={"kaynak": kaynak}
+        )
+        tum_chunklar.extend(sonuc["documents"][0])
+        tum_metadatalar.extend(sonuc["metadatas"][0])
+        tum_distanceler.extend(sonuc["distances"][0])
+
+    sirali = sorted(zip(tum_distanceler, tum_chunklar, tum_metadatalar), key=lambda x: x[0])
+    distanceler = [d for d, _, _ in sirali]
+    chunklar = [c for _, c, _ in sirali]
+    metadatalar = [m for _, _, m in sirali]
 
     esik_altinda_sayisi = sum(1 for d in distanceler if d <= MESAFE_ESIGI)
     kesim = min(max(esik_altinda_sayisi, MIN_CHUNK), MAX_CHUNK, len(distanceler))
