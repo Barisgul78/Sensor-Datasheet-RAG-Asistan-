@@ -3,6 +3,7 @@ Metin chunk'larini embedding vektorlerine cevirip ChromaDB'ye kaydetme.
 Amac: RAG akisinda benzerlik aramasi yapabilmek icin chunk'lari kalici
 bir vektor veritabaninda saklamak.
 """
+import glob
 import os
 
 import chromadb
@@ -21,19 +22,25 @@ from pdf_okuyucu import (
 # eslesmesi zayifti (alakasiz chunk'lar donuyordu).
 MODEL_ADI = "paraphrase-multilingual-mpnet-base-v2"
 
-
-def chunklari_kaydet(parcalar: list[str], metadata_listesi: list[dict], koleksiyon) -> None:
-    """Chunk'lari embed edip verilen ChromaDB koleksiyonuna metadata'lariyla kaydeder."""
-    model = SentenceTransformer(MODEL_ADI)
-    embeddingler = model.encode(parcalar).tolist()
-    idler = [f"chunk_{i}" for i in range(len(parcalar))]
-
-    koleksiyon.add(ids=idler, embeddings=embeddingler, documents=parcalar, metadatas=metadata_listesi)
+# Tum PDF'ler bu klasorde toplanir, script klasoru tarayip hepsini isler.
+DATASHEET_KLASORU = "./datasheets"
 
 
-if __name__ == "__main__":
-    PDF_YOLU = r"datasheets/ornek.pdf"
-    sayfalar = pdf_metni_cikar(PDF_YOLU)
+def pdf_islendi_mi(koleksiyon, dosya_adi: str) -> bool:
+    """Verilen dosya adina ait chunk koleksiyonda var mi kontrol eder.
+
+    Script birden fazla kez calistirilabilsin diye (klasore yeni PDF
+    eklendikce) zaten islenmis PDF'ler tekrar embed edilip zaman
+    kaybettirmesin ve duplicate chunk olusmasin.
+    """
+    sonuc = koleksiyon.get(where={"kaynak": dosya_adi}, limit=1)
+    return len(sonuc["ids"]) > 0
+
+
+def pdf_isle(pdf_yolu: str) -> tuple[list[str], list[dict]]:
+    """Tek bir PDF'i okuyup temizlenmis chunk'lara ve metadata'larina cevirir."""
+    dosya_adi = os.path.basename(pdf_yolu)
+    sayfalar = pdf_metni_cikar(pdf_yolu)
 
     # Tum sayfalar [PAGE_N] isaretleriyle tek metinde birlestirilip chunk'lama
     # dokuman genelinde yapiliyor: bir konu/tablo iki sayfaya yayilsa bile
@@ -44,9 +51,27 @@ if __name__ == "__main__":
 
     parcalar = [isaretleri_temizle(p) for p in ham_parcalar]
     metadata_listesi = [
-        {"sayfa": sayfa_araligi_bul(p), "kaynak": os.path.basename(PDF_YOLU)} for p in ham_parcalar
+        {"sayfa": sayfa_araligi_bul(p), "kaynak": dosya_adi} for p in ham_parcalar
     ]
+    return parcalar, metadata_listesi
 
+
+def chunklari_kaydet(
+    parcalar: list[str], metadata_listesi: list[dict], koleksiyon, model, id_onek: str
+) -> None:
+    """Chunk'lari embed edip verilen ChromaDB koleksiyonuna metadata'lariyla kaydeder.
+
+    id_onek chunk id'lerinin basina eklenir (PDF dosya adindan turetilir).
+    Onek olmasa iki farkli PDF de "chunk_0, chunk_1, ..." uretip birbirinin
+    id'sinin ustune yazardi; onek ile her PDF'in id'leri kendine ozel olur.
+    """
+    embeddingler = model.encode(parcalar).tolist()
+    idler = [f"{id_onek}_chunk_{i}" for i in range(len(parcalar))]
+
+    koleksiyon.add(ids=idler, embeddings=embeddingler, documents=parcalar, metadatas=metadata_listesi)
+
+
+if __name__ == "__main__":
     # Veri diske kalici kaydedilsin diye PersistentClient kullanildi.
     client = chromadb.PersistentClient(path="./chroma_db")
     # cosine mesafe: L2'nin aksine vektor uzunlugunu degil yonunu (anlamsal
@@ -54,6 +79,22 @@ if __name__ == "__main__":
     koleksiyon = client.get_or_create_collection(
         "datasheet_chunks", metadata={"hnsw:space": "cosine"}
     )
+    model = SentenceTransformer(MODEL_ADI)
 
-    chunklari_kaydet(parcalar, metadata_listesi, koleksiyon)
-    print(f"{koleksiyon.count()} chunk ChromaDB'ye kaydedildi.")
+    pdf_yollari = sorted(glob.glob(os.path.join(DATASHEET_KLASORU, "*.pdf")))
+    if not pdf_yollari:
+        print(f"{DATASHEET_KLASORU} klasorunde PDF bulunamadi.")
+
+    for pdf_yolu in pdf_yollari:
+        dosya_adi = os.path.basename(pdf_yolu)
+
+        if pdf_islendi_mi(koleksiyon, dosya_adi):
+            print(f"[ATLANDI] {dosya_adi} zaten islenmis.")
+            continue
+
+        parcalar, metadata_listesi = pdf_isle(pdf_yolu)
+        id_onek = os.path.splitext(dosya_adi)[0]
+        chunklari_kaydet(parcalar, metadata_listesi, koleksiyon, model, id_onek)
+        print(f"[EKLENDI] {dosya_adi}: {len(parcalar)} chunk kaydedildi.")
+
+    print(f"Toplam {koleksiyon.count()} chunk ChromaDB'de.")
