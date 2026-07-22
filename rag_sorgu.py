@@ -72,15 +72,15 @@ if __name__ == "__main__":
     soru = input("Sorunuzu yazin: ")
 
     chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-    print("BULUNAN CHUNKLAR (sayfa, mesafe):")
+    print("BULUNAN CHUNKLAR (pdf, sayfa, mesafe):")
     for meta, dist in zip(metadatalar, distanceler):
-        print(f"  Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
+        print(f"  [{meta['kaynak']}] Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
 
-    # Her chunk "Kaynak N (Sayfa X)" etiketiyle veriliyor ki model hangi
-    # bilginin hangi kaynaktan geldigini ayirt edebilsin ve birden fazla
-    # kaynagi birlikte degerlendirebilsin.
+    # Her chunk "Kaynak N (dosya.pdf, Sayfa X)" etiketiyle veriliyor ki model
+    # hangi bilginin hangi PDF'ten geldigini ayirt edebilsin ve birden fazla
+    # kaynagi/PDF'i birlikte degerlendirebilsin.
     baglam = "\n\n".join(
-        f"Kaynak {i + 1} (Sayfa {meta['sayfa']}):\n{chunk}"
+        f"Kaynak {i + 1} ({meta['kaynak']}, Sayfa {meta['sayfa']}):\n{chunk}"
         for i, (chunk, meta) in enumerate(zip(chunklar, metadatalar))
     )
 
