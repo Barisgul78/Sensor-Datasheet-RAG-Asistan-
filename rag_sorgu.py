@@ -28,12 +28,34 @@ if not API_KEY:
 # yerine gecen kucuk, stabil model).
 GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 
+# Dinamik top-k ayarlari: sabit n_sonuc yerine mesafe esigine gore degisken
+# sayida chunk donduruluyor, dogru chunk sabit siranin disinda kalirsa
+# (orn. 9. veya 10. sirada) kaybolmasin diye.
+HAVUZ_BOYUTU = 20  # once genis bir aday havuzu cekiliyor
+MESAFE_ESIGI = 0.55  # cosine mesafede bu esigin altindaki her chunk alinir (dusuk = iyi)
+MIN_CHUNK = 5  # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
+MAX_CHUNK = 15  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
 
-def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer, n_sonuc: int = 8):
-    """Soruyu embed edip ChromaDB'de en yakin n_sonuc chunk'i, metadata'siyla dondurur."""
+
+def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
+    """Soruyu embed edip ChromaDB'de mesafe esigine gore degisken sayida chunk dondurur.
+
+    Sabit top-k yerine: genis bir havuz cekilir, esik altindaki chunklar
+    alinir; esik cok az/cok fazla chunk gecirirse MIN_CHUNK/MAX_CHUNK ile
+    sinirlanir.
+    """
     soru_embedding = model.encode([soru]).tolist()
-    sonuc = koleksiyon.query(query_embeddings=soru_embedding, n_results=n_sonuc)
-    return sonuc["documents"][0], sonuc["metadatas"][0], sonuc["distances"][0]
+    sonuc = koleksiyon.query(query_embeddings=soru_embedding, n_results=HAVUZ_BOYUTU)
+    chunklar, metadatalar, distanceler = (
+        sonuc["documents"][0],
+        sonuc["metadatas"][0],
+        sonuc["distances"][0],
+    )
+
+    esik_altinda_sayisi = sum(1 for d in distanceler if d <= MESAFE_ESIGI)
+    kesim = min(max(esik_altinda_sayisi, MIN_CHUNK), MAX_CHUNK, len(distanceler))
+
+    return chunklar[:kesim], metadatalar[:kesim], distanceler[:kesim]
 
 
 if __name__ == "__main__":
