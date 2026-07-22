@@ -31,10 +31,10 @@ GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 # Dinamik top-k ayarlari: sabit n_sonuc yerine mesafe esigine gore degisken
 # sayida chunk donduruluyor, dogru chunk sabit siranin disinda kalirsa
 # (orn. 9. veya 10. sirada) kaybolmasin diye.
-HAVUZ_BOYUTU = 20  # once genis bir aday havuzu cekiliyor
+HAVUZ_BOYUTU = 30  # once genis bir aday havuzu cekiliyor
 MESAFE_ESIGI = 0.55  # cosine mesafede bu esigin altindaki her chunk alinir (dusuk = iyi)
-MIN_CHUNK = 5  # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
-MAX_CHUNK = 15  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
+MIN_CHUNK = 20 # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
+MAX_CHUNK = 25  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
 
 
 def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
