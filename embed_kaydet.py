@@ -93,6 +93,13 @@ if __name__ == "__main__":
             continue
 
         parcalar, metadata_listesi = pdf_isle(pdf_yolu)
+        if not parcalar:
+            # Taranmis/resimli PDF'lerde pdfplumber metin cikaramayabiliyor.
+            # Bos chunk listesiyle embed cagirmak ChromaDB'de hataya yol acip
+            # tum batch'i durdurur, o yuzden burada atlayip devam ediyoruz.
+            print(f"[HATA] {dosya_adi}: metin cikarilamadi (taranmis/resimli PDF olabilir), atlaniyor.")
+            continue
+
         id_onek = os.path.splitext(dosya_adi)[0]
         chunklari_kaydet(parcalar, metadata_listesi, koleksiyon, model, id_onek)
         print(f"[EKLENDI] {dosya_adi}: {len(parcalar)} chunk kaydedildi.")
