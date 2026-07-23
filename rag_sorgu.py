@@ -98,6 +98,11 @@ digerinin sebebi/sonucu gibi sunma veya birlestirip yeni bir aralik turetme.
 Kaynakta hic gecmeyen sayi/deger/esik uretme veya var olan sayilari birlestirip
 yeni bir sonuc turetme. Kaynakta yoksa "bu bilgi kaynaklarda yok" de.
 
+Cevap icinde "Kaynak 1", "Kaynak 14" gibi numarali etiketlere ASLA yer verme -
+bunlar sadece asagidaki baglami sana ayirt ettirmek icin ic kullanim
+etiketleridir, kullaniciya gosterilmiyor. Bir kaynaktan bahsetmen gerekirse
+PDF dosya adini kullan (orn. "GS+7CO datasheet'ine gore...").
+
 {baglam}
 
 Soru: {soru}"""

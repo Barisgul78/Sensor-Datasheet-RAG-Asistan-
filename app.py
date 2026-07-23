@@ -150,6 +150,8 @@ st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar y
 for mesaj in st.session_state.mesajlar:
     with st.chat_message(mesaj["rol"]):
         st.markdown(mesaj["icerik"])
+        if mesaj.get("en_yakin"):
+            st.caption("🎯 Muhtemel kaynak: " + ", ".join(mesaj["en_yakin"]))
         if mesaj.get("kaynaklar"):
             with st.expander(f"📎 Kaynaklar ({len(mesaj['kaynaklar'])})"):
                 for kaynak in mesaj["kaynaklar"]:
@@ -178,6 +180,17 @@ if soru:
         if uyari:
             st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
         else:
+            # metadatalar mesafeye gore artan sirada geldigi icin ilk farkli
+            # 3 dosya adi, cevaba en cok katki veren kaynaklari gosteriyor.
+            en_yakin_dosyalar = []
+            for meta in metadatalar:
+                if meta["kaynak"] not in en_yakin_dosyalar:
+                    en_yakin_dosyalar.append(meta["kaynak"])
+                if len(en_yakin_dosyalar) == 3:
+                    break
+            yeni_mesaj["en_yakin"] = en_yakin_dosyalar
+            st.caption("🎯 Muhtemel kaynak: " + ", ".join(en_yakin_dosyalar))
+
             kaynaklar_listesi = [
                 {"dosya": meta["kaynak"], "sayfa": meta["sayfa"]} for meta in metadatalar
             ]
