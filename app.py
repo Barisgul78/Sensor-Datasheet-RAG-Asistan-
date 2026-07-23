@@ -1,7 +1,8 @@
 """
-Streamlit web arayuzu: kullanicidan soru alir, RAG akisini (rag_sorgu.py)
-calistirip cevabi ve kullanilan kaynaklari ekranda gosterir.
+Streamlit web arayuzu: sohbet tarzinda soru-cevap, sidebar'da yuklu
+datasheet listesi ve yeni PDF ekleme kutusu.
 """
+import glob
 import os
 
 import chromadb
@@ -10,11 +11,26 @@ from dotenv import load_dotenv
 from google import genai
 from sentence_transformers import SentenceTransformer
 
-from embed_kaydet import MODEL_ADI
-from rag_sorgu import alakali_chunklari_bul, cevap_uret
+from embed_kaydet import (
+    DATASHEET_KLASORU,
+    MODEL_ADI,
+    chunklari_kaydet,
+    pdf_isle,
+    pdf_islendi_mi,
+)
+from rag_sorgu import (
+    GEMMA_MODEL_ADI,
+    MESAFE_ESIGI,
+    PER_KAYNAK_K,
+    alakali_chunklari_bul,
+    cevap_uret,
+    kaynak_listesi_al,
+)
 
 load_dotenv()
 API_KEY = os.environ.get("GOOGLE_API_KEY")
+
+st.set_page_config(page_title="Sensör Datasheet RAG Asistanı", layout="wide")
 
 
 @st.cache_resource
@@ -32,7 +48,47 @@ def kaynaklari_yukle():
     return koleksiyon, model, gemini_client
 
 
-st.title("Sensör Datasheet RAG Asistanı")
+def yuklenen_pdfi_kaydet(uploaded_file) -> str:
+    """Yuklenen PDF'i datasheets/ klasorune yazar, kaydedilen yolu dondurur.
+
+    Otomatik embed yapmiyor: embed islemi model inference gerektirdigi icin
+    yavas, bu yuzden kullanici embed_kaydet.py'yi ayrica calistiriyor.
+    """
+    hedef_yol = os.path.join(DATASHEET_KLASORU, uploaded_file.name)
+    with open(hedef_yol, "wb") as f:
+        f.write(uploaded_file.getbuffer())
+    return hedef_yol
+
+
+def chunk_sayisi_al(koleksiyon, kaynak: str) -> int:
+    """Verilen PDF'e ait ChromaDB'deki chunk sayisini dondurur."""
+    return len(koleksiyon.get(where={"kaynak": kaynak})["ids"])
+
+
+def yeni_pdfleri_isle(koleksiyon, model) -> list[str]:
+    """datasheets/ klasorundeki henuz embed edilmemis PDF'leri isleyip koleksiyona ekler.
+
+    embed_kaydet.py'yi ayri bir process olarak calistirmak yerine ayni
+    Streamlit process'inin cache'lenmis koleksiyon/model nesnelerini kullanir.
+    Boylece iki ayri process'in ayni chroma_db'ye erisip birbirinin cache'ini
+    bayatlatmasi (ve "Error finding id" hatasi) hic olusmaz.
+    """
+    atlanan = []
+    pdf_yollari = sorted(glob.glob(os.path.join(DATASHEET_KLASORU, "*.pdf")))
+    for pdf_yolu in pdf_yollari:
+        dosya_adi = os.path.basename(pdf_yolu)
+        if pdf_islendi_mi(koleksiyon, dosya_adi):
+            continue
+
+        parcalar, metadata_listesi = pdf_isle(pdf_yolu)
+        if not parcalar:
+            atlanan.append(dosya_adi)
+            continue
+
+        id_onek = os.path.splitext(dosya_adi)[0]
+        chunklari_kaydet(parcalar, metadata_listesi, koleksiyon, model, id_onek)
+    return atlanan
+
 
 if not API_KEY:
     st.error("GOOGLE_API_KEY bulunamadı. Proje köküne .env dosyası oluşturup içine "
@@ -46,16 +102,90 @@ except Exception:
               "çalıştırılıp PDF'ler işlenmeli.")
     st.stop()
 
-soru = st.text_input("Sorunuzu yazın:")
+if "mesajlar" not in st.session_state:
+    st.session_state.mesajlar = []
 
-if st.button("Sor") and soru:
-    with st.spinner("Yanıt hazırlanıyor..."):
-        chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-        cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client)
+with st.sidebar:
+    st.markdown("**Sensör Datasheet RAG**")
+    st.caption("Stajyer Projesi · POC")
+    st.divider()
 
-    st.subheader("Cevap")
-    st.markdown(cevap)
+    st.subheader("Yeni datasheet ekle")
+    yuklenen = st.file_uploader("PDF yükle", type="pdf", label_visibility="collapsed")
+    if yuklenen is not None:
+        yuklenen_pdfi_kaydet(yuklenen)
+        st.info(f"'{yuklenen.name}' kaydedildi. Embedlemek için "
+                 "'🔄 Verileri yenile' butonuna basın.")
 
-    with st.expander("Kullanılan kaynaklar"):
-        for meta, dist in zip(metadatalar, distanceler):
-            st.write(f"[{meta['kaynak']}] Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
+    if st.button("🔄 Verileri yenile"):
+        with st.spinner("Yeni PDF'ler embedleniyor..."):
+            atlanan = yeni_pdfleri_isle(koleksiyon, model)
+        for dosya_adi in atlanan:
+            st.warning(f"{dosya_adi}: metin çıkarılamadı (taranmış/resimli PDF "
+                        "olabilir), atlandı.")
+        # st.rerun() gerekmiyor: script zaten devam edip asagidaki datasheet
+        # listesini ayni calisma icinde guncel veriyle basiyor.
+    st.divider()
+
+    kaynaklar = kaynak_listesi_al(koleksiyon)
+    st.subheader(f"Yüklü datasheet'ler ({len(kaynaklar)})")
+    for kaynak in kaynaklar:
+        with st.container(border=True):
+            st.markdown(f"**{kaynak}**")
+            st.caption(f"{chunk_sayisi_al(koleksiyon, kaynak)} chunk")
+    st.divider()
+
+    st.subheader("Ayarlar")
+    st.caption(f"Model: **{GEMMA_MODEL_ADI}**")
+    st.caption("Vektör DB: **ChromaDB**")
+    st.caption(f"Getirilen chunk: **Dinamik** (PDF başına en fazla {PER_KAYNAK_K}, "
+                f"mesafe eşiği {MESAFE_ESIGI})")
+
+    st.caption("v0.1 · production-ready değil, prototip")
+
+st.title("Sensör Datasheet Asistanı")
+st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar yalnızca "
+            "yüklenen dokümanlardaki bilgiye dayanır.")
+
+for mesaj in st.session_state.mesajlar:
+    with st.chat_message(mesaj["rol"]):
+        st.markdown(mesaj["icerik"])
+        if mesaj.get("kaynaklar"):
+            with st.container(border=True):
+                st.caption("📎 Kaynaklar")
+                for kaynak in mesaj["kaynaklar"]:
+                    st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+        if mesaj.get("uyari"):
+            st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
+
+soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
+
+if soru:
+    st.session_state.mesajlar.append({"rol": "user", "icerik": soru})
+    with st.chat_message("user"):
+        st.markdown(soru)
+
+    with st.chat_message("assistant"):
+        with st.spinner("Yanıt hazırlanıyor..."):
+            chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
+            cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client)
+
+        st.markdown(cevap)
+
+        # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
+        uyari = "kaynaklarda yok" in cevap.lower()
+        yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari}
+
+        if uyari:
+            st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
+        else:
+            kaynaklar_listesi = [
+                {"dosya": meta["kaynak"], "sayfa": meta["sayfa"]} for meta in metadatalar
+            ]
+            yeni_mesaj["kaynaklar"] = kaynaklar_listesi
+            with st.container(border=True):
+                st.caption("📎 Kaynaklar")
+                for kaynak in kaynaklar_listesi:
+                    st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+
+    st.session_state.mesajlar.append(yeni_mesaj)
