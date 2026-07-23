@@ -15,6 +15,7 @@ from embed_kaydet import (
     DATASHEET_KLASORU,
     MODEL_ADI,
     chunklari_kaydet,
+    datasheet_sil,
     pdf_isle,
     pdf_islendi_mi,
 )
@@ -104,6 +105,8 @@ except Exception:
 
 if "mesajlar" not in st.session_state:
     st.session_state.mesajlar = []
+if "silinecek_dosya" not in st.session_state:
+    st.session_state.silinecek_dosya = None
 
 with st.sidebar:
     st.markdown("**Sensör Datasheet RAG**")
@@ -131,8 +134,29 @@ with st.sidebar:
     st.subheader(f"Yüklü datasheet'ler ({len(kaynaklar)})")
     for kaynak in kaynaklar:
         with st.container(border=True):
-            st.markdown(f"**{kaynak}**")
-            st.caption(f"{chunk_sayisi_al(koleksiyon, kaynak)} chunk")
+            sol, sag = st.columns([5, 1])
+            with sol:
+                st.markdown(f"**{kaynak}**")
+                st.caption(f"{chunk_sayisi_al(koleksiyon, kaynak)} chunk")
+            with sag:
+                if st.button("×", key=f"sil_{kaynak}"):
+                    st.session_state.silinecek_dosya = kaynak
+                    st.rerun()
+
+            # Onay adimi: yanlislikla tiklamaya karsi, silme direkt
+            # calismiyor, once "emin misin" sorulup ayri butonla onaylatiliyor.
+            if st.session_state.silinecek_dosya == kaynak:
+                st.warning(f"'{kaynak}' silinsin mi? Bu işlem geri alınamaz.")
+                onay, vazgec = st.columns(2)
+                with onay:
+                    if st.button("Evet, sil", key=f"onay_{kaynak}"):
+                        datasheet_sil(koleksiyon, kaynak)
+                        st.session_state.silinecek_dosya = None
+                        st.rerun()
+                with vazgec:
+                    if st.button("Vazgeç", key=f"vazgec_{kaynak}"):
+                        st.session_state.silinecek_dosya = None
+                        st.rerun()
     st.divider()
 
     st.subheader("Ayarlar")

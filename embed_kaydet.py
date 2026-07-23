@@ -71,6 +71,19 @@ def chunklari_kaydet(
     koleksiyon.add(ids=idler, embeddings=embeddingler, documents=parcalar, metadatas=metadata_listesi)
 
 
+def datasheet_sil(koleksiyon, dosya_adi: str) -> None:
+    """Verilen PDF'e ait chunk'lari ChromaDB'den ve dosyayi datasheets/ klasorunden siler.
+
+    Ikisi birden silinmezse tutarsizlik olur: sadece chunk silinirse
+    "Verileri yenile" dosyayi tekrar bulup embed eder, sadece dosya silinirse
+    ChromaDB'de artik var olmayan PDF'e ait "hayalet" chunk'lar kalir.
+    """
+    koleksiyon.delete(where={"kaynak": dosya_adi})
+    dosya_yolu = os.path.join(DATASHEET_KLASORU, dosya_adi)
+    if os.path.exists(dosya_yolu):
+        os.remove(dosya_yolu)
+
+
 if __name__ == "__main__":
     # Veri diske kalici kaydedilsin diye PersistentClient kullanildi.
     client = chromadb.PersistentClient(path="./chroma_db")
