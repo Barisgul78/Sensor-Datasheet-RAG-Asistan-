@@ -76,24 +76,8 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     return chunklar[:kesim], metadatalar[:kesim], distanceler[:kesim]
 
 
-if __name__ == "__main__":
-    # Windows konsolu (cp1254 vb.) datasheet'teki bazi ozel unicode
-    # karakterleri basarken cokebiliyordu, o yuzden utf-8'e zorlaniyor.
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-    client = chromadb.PersistentClient(path="./chroma_db")
-    koleksiyon = client.get_collection("datasheet_chunks")
-
-    model = SentenceTransformer(MODEL_ADI)
-    gemini_client = genai.Client(api_key=API_KEY)
-
-    soru = input("Sorunuzu yazin: ")
-
-    chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-    print("BULUNAN CHUNKLAR (pdf, sayfa, mesafe):")
-    for meta, dist in zip(metadatalar, distanceler):
-        print(f"  [{meta['kaynak']}] Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
-
+def cevap_uret(soru: str, chunklar: list[str], metadatalar: list[dict], gemini_client) -> str:
+    """Chunk'lardan kaynak etiketli baglam olusturup Gemma'ya gonderir, cevap metnini dondurur."""
     # Her chunk "Kaynak N (dosya.pdf, Sayfa X)" etiketiyle veriliyor ki model
     # hangi bilginin hangi PDF'ten geldigini ayirt edebilsin ve birden fazla
     # kaynagi/PDF'i birlikte degerlendirebilsin.
@@ -122,5 +106,26 @@ Soru: {soru}"""
         model=GEMMA_MODEL_ADI,
         contents=prompt,
     )
+    return response.text
 
-    print("\nCevap:", response.text)
+
+if __name__ == "__main__":
+    # Windows konsolu (cp1254 vb.) datasheet'teki bazi ozel unicode
+    # karakterleri basarken cokebiliyordu, o yuzden utf-8'e zorlaniyor.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    client = chromadb.PersistentClient(path="./chroma_db")
+    koleksiyon = client.get_collection("datasheet_chunks")
+
+    model = SentenceTransformer(MODEL_ADI)
+    gemini_client = genai.Client(api_key=API_KEY)
+
+    soru = input("Sorunuzu yazin: ")
+
+    chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
+    print("BULUNAN CHUNKLAR (pdf, sayfa, mesafe):")
+    for meta, dist in zip(metadatalar, distanceler):
+        print(f"  [{meta['kaynak']}] Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
+
+    cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client)
+    print("\nCevap:", cevap)
