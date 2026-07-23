@@ -151,8 +151,7 @@ for mesaj in st.session_state.mesajlar:
     with st.chat_message(mesaj["rol"]):
         st.markdown(mesaj["icerik"])
         if mesaj.get("kaynaklar"):
-            with st.container(border=True):
-                st.caption("📎 Kaynaklar")
+            with st.expander(f"📎 Kaynaklar ({len(mesaj['kaynaklar'])})"):
                 for kaynak in mesaj["kaynaklar"]:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
         if mesaj.get("uyari"):
@@ -183,8 +182,7 @@ if soru:
                 {"dosya": meta["kaynak"], "sayfa": meta["sayfa"]} for meta in metadatalar
             ]
             yeni_mesaj["kaynaklar"] = kaynaklar_listesi
-            with st.container(border=True):
-                st.caption("📎 Kaynaklar")
+            with st.expander(f"📎 Kaynaklar ({len(kaynaklar_listesi)})"):
                 for kaynak in kaynaklar_listesi:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
 
