@@ -4,6 +4,7 @@ datasheet listesi ve yeni PDF ekleme kutusu.
 """
 import glob
 import os
+import re
 
 import chromadb
 import streamlit as st
@@ -32,6 +33,12 @@ load_dotenv()
 API_KEY = os.environ.get("GOOGLE_API_KEY")
 
 st.set_page_config(page_title="Sensör Datasheet RAG Asistanı", layout="wide")
+
+# Model "bu bilgi kaynaklarda yok" cumlesini her zaman ayni sekilde kurmuyor
+# ("bulunmamaktadir", "bulunamamaktadir" gibi varyantlar da kullanabiliyor).
+# Tek sabit string yerine bu kaliplari da yakalayan bir regex kullaniliyor,
+# aksi halde uyari kutusu yerine alakasiz kaynak listesi gosteriliyordu.
+YOK_KALIBI = re.compile(r"kaynaklar\w*\s+(yok|bulunmamaktad[ıi]r|bulunamamaktad[ıi]r|mevcut değil)", re.IGNORECASE)
 
 
 @st.cache_resource
@@ -198,7 +205,7 @@ if soru:
         st.markdown(cevap)
 
         # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
-        uyari = "kaynaklarda yok" in cevap.lower()
+        uyari = bool(YOK_KALIBI.search(cevap))
         yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari}
 
         if uyari:
