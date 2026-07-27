@@ -215,8 +215,21 @@ if soru:
             yeni_mesaj["en_yakin"] = en_yakin_dosyalar
             st.caption("🎯 Muhtemel kaynak: " + ", ".join(en_yakin_dosyalar))
 
+            # Her chunk (dolayisiyla her meta) ayri satir basmak yerine ayni
+            # dosyanin farkli sayfalarini tek satirda birlestiriyoruz -
+            # expander basligindaki sayi chunk sayisi degil benzersiz dosya sayisi olsun.
+            kaynak_sayfalari = {}
+            for meta in metadatalar:
+                kaynak_sayfalari.setdefault(meta["kaynak"], set()).add(meta["sayfa"])
+
             kaynaklar_listesi = [
-                {"dosya": meta["kaynak"], "sayfa": meta["sayfa"]} for meta in metadatalar
+                {
+                    "dosya": dosya,
+                    "sayfa": ", ".join(
+                        sorted(sayfalar, key=lambda s: int(s.split("-")[0]) if s != "?" else 9999)
+                    ),
+                }
+                for dosya, sayfalar in kaynak_sayfalari.items()
             ]
             yeni_mesaj["kaynaklar"] = kaynaklar_listesi
             with st.expander(f"📎 Kaynaklar ({len(kaynaklar_listesi)})"):
