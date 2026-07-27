@@ -72,8 +72,13 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     chunklar = [c for _, c, _ in sirali]
     metadatalar = [m for _, _, m in sirali]
 
+    # Esik hicbir chunk'i gecirmezse (esik_altinda_sayisi == 0) MIN_CHUNK
+    # kadar en yakini yine de aliniyor. Onceden esik birkac chunk geciriyor
+    # olsa bile (orn. 3 tane) her zaman MIN_CHUNK=20'ye zorla tamamlaniyordu -
+    # bu da alakasiz chunk'larin baglama dolgu olarak girmesine yol aciyordu.
     esik_altinda_sayisi = sum(1 for d in distanceler if d <= MESAFE_ESIGI)
-    kesim = min(max(esik_altinda_sayisi, MIN_CHUNK), MAX_CHUNK, len(distanceler))
+    kesim = esik_altinda_sayisi if esik_altinda_sayisi > 0 else MIN_CHUNK
+    kesim = min(kesim, MAX_CHUNK, len(distanceler))
 
     return chunklar[:kesim], metadatalar[:kesim], distanceler[:kesim]
 
