@@ -32,7 +32,11 @@ GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
 # sayida chunk donduruluyor, dogru chunk sabit siranin disinda kalirsa
 # (orn. 9. veya 10. sirada) kaybolmasin diye.
 PER_KAYNAK_K = 5  # her PDF'ten ayri ayri cekilecek en yakin chunk sayisi
-MESAFE_ESIGI = 0.55  # cosine mesafede bu esigin altindaki her chunk alinir (dusuk = iyi)
+# Sabit bir mesafe esigi (orn. 0.55) sorudan soruya degisen mesafe dagilimina
+# uymuyordu - bazi sorularda en yakin chunk 0.14, bazisinda 0.30 civarinda
+# olabiliyor, sabit esik ya hicbir sey elemiyor ya da alakali chunk'i eliyordu.
+# Bunun yerine MARJ, en yakin chunk'in mesafesine goreceli bir pay ekliyor.
+MARJ = 0.03  # en yakin chunk'in mesafesine eklenecek pay (dusuk = siki elenir)
 MIN_CHUNK = 20 # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
 MAX_CHUNK = 25  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
 
@@ -72,11 +76,11 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     chunklar = [c for _, c, _ in sirali]
     metadatalar = [m for _, _, m in sirali]
 
-    # Esik hicbir chunk'i gecirmezse (esik_altinda_sayisi == 0) MIN_CHUNK
-    # kadar en yakini yine de aliniyor. Onceden esik birkac chunk geciriyor
-    # olsa bile (orn. 3 tane) her zaman MIN_CHUNK=20'ye zorla tamamlaniyordu -
-    # bu da alakasiz chunk'larin baglama dolgu olarak girmesine yol aciyordu.
-    esik_altinda_sayisi = sum(1 for d in distanceler if d <= MESAFE_ESIGI)
+    # Esik, en yakin chunk'in mesafesine goreceli (en_yakin + MARJ). Esik
+    # hicbir chunk'i gecirmezse (olamaz normalde, en yakin chunk her zaman
+    # kendi esigini gecer) yine de MIN_CHUNK kadari aliniyor guvenlik icin.
+    en_yakin = distanceler[0]
+    esik_altinda_sayisi = sum(1 for d in distanceler if d <= en_yakin + MARJ)
     kesim = esik_altinda_sayisi if esik_altinda_sayisi > 0 else MIN_CHUNK
     kesim = min(kesim, MAX_CHUNK, len(distanceler))
 

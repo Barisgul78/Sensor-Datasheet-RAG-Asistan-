@@ -21,7 +21,7 @@ from embed_kaydet import (
 )
 from rag_sorgu import (
     GEMMA_MODEL_ADI,
-    MESAFE_ESIGI,
+    MARJ,
     PER_KAYNAK_K,
     alakali_chunklari_bul,
     cevap_uret,
@@ -163,7 +163,7 @@ with st.sidebar:
     st.caption(f"Model: **{GEMMA_MODEL_ADI}**")
     st.caption("Vektör DB: **ChromaDB**")
     st.caption(f"Getirilen chunk: **Dinamik** (PDF başına en fazla {PER_KAYNAK_K}, "
-                f"mesafe eşiği {MESAFE_ESIGI})")
+                f"mesafe payı en yakın + {MARJ})")
 
     st.caption("v0.1 · production-ready değil, prototip")
 
