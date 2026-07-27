@@ -54,7 +54,9 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     Birlestirilen havuz mesafeye gore siralanip esik/MIN_CHUNK/MAX_CHUNK
     mantigi ayni sekilde uygulanir.
     """
-    soru_embedding = model.encode([soru]).tolist()
+    # e5 modeli "query: " onekiyle egitildi - passage onekiyle simetrik,
+    # olmadan embedding kalitesi dusuyor (modelin kendi kurali).
+    soru_embedding = model.encode(["query: " + soru]).tolist()
 
     tum_chunklar, tum_metadatalar, tum_distanceler = [], [], []
     for kaynak in kaynak_listesi_al(koleksiyon):

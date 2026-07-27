@@ -20,7 +20,11 @@ from pdf_okuyucu import (
 # Cok dilli model secildi: datasheet Ingilizce ama sorular Turkce soruluyor.
 # all-mpnet-base-v2 sadece Ingilizce oldugu icin Turkce soru - Ingilizce metin
 # eslesmesi zayifti (alakasiz chunk'lar donuyordu).
-MODEL_ADI = "paraphrase-multilingual-mpnet-base-v2"
+# mpnet modelinden e5'e gecildi: buyuk/cok konulu datasheet'lerde (85 chunk)
+# tablo/hex icerikli chunk'lar duz anlatim cumlelerine gore dusuk puanlanip
+# top-5'e giremiyordu (gercek chroma_db + embedding testiyle olculdu, rank
+# 10-49). e5 modeli 6 test sorusunun 4'unu top-5'e sokuyor.
+MODEL_ADI = "intfloat/multilingual-e5-base"
 
 # Tum PDF'ler bu klasorde toplanir, script klasoru tarayip hepsini isler.
 DATASHEET_KLASORU = "./datasheets"
@@ -65,7 +69,9 @@ def chunklari_kaydet(
     Onek olmasa iki farkli PDF de "chunk_0, chunk_1, ..." uretip birbirinin
     id'sinin ustune yazardi; onek ile her PDF'in id'leri kendine ozel olur.
     """
-    embeddingler = model.encode(parcalar).tolist()
+    # e5 modeli "passage: " onekiyle egitildi - dokuman parcalari icin bu onek
+    # gerekli, aksi halde embedding kalitesi dusuyor (modelin kendi kurali).
+    embeddingler = model.encode(["passage: " + p for p in parcalar]).tolist()
     idler = [f"{id_onek}_chunk_{i}" for i in range(len(parcalar))]
 
     koleksiyon.add(ids=idler, embeddings=embeddingler, documents=parcalar, metadatas=metadata_listesi)
