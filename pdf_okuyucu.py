@@ -16,17 +16,44 @@ SAYFA_ISARETI = re.compile(r"\[PAGE_(\d+)\]")
 CUMLE_SINIRI = re.compile(r"(?<=[.!?])\s+")
 
 
+def tablo_metnini_olustur(tablo: list[list]) -> str:
+    """pdfplumber'in extract_tables() ciktisini okunabilir duz metne cevirir.
+
+    Ilk satir baslik kabul edilir; sonraki her satir icin
+    "Baslik1: Deger1 | Baslik2: Deger2." formatinda tek satirlik metin
+    uretilir. extract_text()'in tablo hucrelerini karisik sirayla verdigi
+    durumlarda (sutunlar birbirine karisiyor), bu net format embedding
+    modelinin dogru degeri bulmasini kolaylastirir.
+    """
+    if not tablo or len(tablo) < 2:
+        return ""
+    basliklar = [(h or "").strip() for h in tablo[0]]
+    satirlar = []
+    for satir in tablo[1:]:
+        hucreler = [(h or "").strip() for h in satir]
+        parcalar = [f"{b}: {d}" for b, d in zip(basliklar, hucreler) if d]
+        if parcalar:
+            satirlar.append(" | ".join(parcalar) + ".")
+    return " ".join(satirlar)
+
+
 def pdf_metni_cikar(pdf_yolu: str) -> list[tuple[int, str]]:
     """PDF dosyasindaki her sayfanin metnini (sayfa_no, metin) ciftleri olarak dondurur.
 
     Sayfa numarasi, chunk'lara metadata olarak eklenebilmesi icin korunuyor.
+    Sayfada tablo varsa, extract_tables() ile ayrica cikarilip duz metne
+    cevrilerek sayfa metninin sonuna eklenir (tablo_metnini_olustur).
     """
     sayfalar = []
     with pdfplumber.open(pdf_yolu) as pdf:
         for i, sayfa in enumerate(pdf.pages, start=1):
-            sayfa_metni = sayfa.extract_text()
-            if sayfa_metni:
-                sayfalar.append((i, sayfa_metni))
+            sayfa_metni = sayfa.extract_text() or ""
+            tablo_metni = " ".join(
+                tablo_metnini_olustur(t) for t in sayfa.extract_tables() if t
+            )
+            tum_metin = (sayfa_metni + " " + tablo_metni).strip()
+            if tum_metin:
+                sayfalar.append((i, tum_metin))
     return sayfalar
 
 
