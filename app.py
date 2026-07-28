@@ -5,6 +5,7 @@ datasheet listesi ve yeni PDF ekleme kutusu.
 import glob
 import os
 import re
+from datetime import datetime
 
 import chromadb
 import streamlit as st
@@ -28,6 +29,7 @@ from rag_sorgu import (
     cevap_uret,
     kaynak_listesi_al,
 )
+from sohbet_gecmisi import sohbet_kaydet, sohbet_listesi_al, sohbet_sil, sohbet_yukle
 
 load_dotenv()
 API_KEY = os.environ.get("GOOGLE_API_KEY")
@@ -67,6 +69,12 @@ st.markdown(
     .st-key-bos_ekran_ikon {
         font-size: 40px;
         opacity: 0.6;
+    }
+
+    /* Sohbet gecmisi listesi: butonlar varsayilan olarak ortali metin
+       kullaniyor, liste gorunumu icin sola yaslamak gerekiyor. */
+    .st-key-sohbet_listesi button {
+        justify-content: flex-start;
     }
 
     /* Datasheet paneli (st.dialog) sagdan acilan tam yukseklik panele donusuyor.
@@ -133,6 +141,15 @@ def yuklenen_pdfi_kaydet(uploaded_file) -> str:
 def chunk_sayisi_al(koleksiyon, kaynak: str) -> int:
     """Verilen PDF'e ait ChromaDB'deki chunk sayisini dondurur."""
     return len(koleksiyon.get(where={"kaynak": kaynak})["ids"])
+
+
+def yeni_sohbet_id() -> str:
+    """Yeni bir sohbet icin zaman damgali id uretir.
+
+    Dosya adi olarak kullanildigi icin siralanabilir olmasi yeterli -
+    sohbet_listesi_al() bu id'ye gore yeniden eskiye siraliyor.
+    """
+    return datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
 
 def yeni_pdfleri_isle(koleksiyon, model) -> list[str]:
@@ -214,6 +231,10 @@ if "mesajlar" not in st.session_state:
     st.session_state.mesajlar = []
 if "silinecek_dosya" not in st.session_state:
     st.session_state.silinecek_dosya = None
+if "sohbet_id" not in st.session_state:
+    st.session_state.sohbet_id = yeni_sohbet_id()
+if "silinecek_sohbet" not in st.session_state:
+    st.session_state.silinecek_sohbet = None
 
 with st.sidebar:
     st.markdown("### Sensör Datasheet RAG")
@@ -235,6 +256,60 @@ with st.sidebar:
                         "olabilir), atlandı.")
         # st.rerun() gerekmiyor: script zaten devam edip asagidaki datasheet
         # listesini ayni calisma icinde guncel veriyle basiyor.
+    st.divider()
+
+    st.caption("**SOHBETLER**")
+    if st.button("Yeni sohbet", icon=":material/add:", use_container_width=True):
+        if st.session_state.mesajlar:
+            sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
+        st.session_state.mesajlar = []
+        st.session_state.sohbet_id = yeni_sohbet_id()
+        st.rerun()
+
+    sohbetler = sohbet_listesi_al()
+    if not sohbetler:
+        st.caption("Henüz kayıtlı sohbet yok.")
+    else:
+        # Sabit yukseklikli kaydirma alani: sohbet sayisi arttikca sidebar'in
+        # geri kalani (AYARLAR, footer) asagi itilmesin diye.
+        with st.container(height=220, key="sohbet_listesi"):
+            for sohbet in sohbetler:
+                aktif = sohbet["id"] == st.session_state.sohbet_id
+                baslik_kol, sil_kol = st.columns([5, 1], vertical_alignment="center")
+                with baslik_kol:
+                    if st.button(sohbet["baslik"], key=f"sohbet_{sohbet['id']}",
+                                 type="secondary" if aktif else "tertiary",
+                                 use_container_width=True):
+                        # Baska sohbete gecmeden once mevcut sohbet (bos degilse) kaydediliyor,
+                        # yoksa uzerine yazilmamis son mesajlar kaybolur.
+                        if st.session_state.mesajlar and not aktif:
+                            sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
+                        st.session_state.mesajlar = sohbet_yukle(sohbet["id"])
+                        st.session_state.sohbet_id = sohbet["id"]
+                        st.rerun()
+                with sil_kol:
+                    if st.button("", icon=":material/close:", type="tertiary",
+                                 key=f"sohbet_sil_{sohbet['id']}"):
+                        st.session_state.silinecek_sohbet = sohbet["id"]
+                        st.rerun()
+
+                # Datasheet silmedeki iki adimli onay deseniyle ayni: yanlislikla
+                # tiklamaya karsi ayri bir "emin misin" adimi var.
+                if st.session_state.silinecek_sohbet == sohbet["id"]:
+                    st.warning(f"'{sohbet['baslik']}' silinsin mi? Bu işlem geri alınamaz.")
+                    onay, vazgec = st.columns(2)
+                    with onay:
+                        if st.button("Evet, sil", key=f"sohbet_onay_{sohbet['id']}"):
+                            sohbet_sil(sohbet["id"])
+                            if aktif:
+                                st.session_state.mesajlar = []
+                                st.session_state.sohbet_id = yeni_sohbet_id()
+                            st.session_state.silinecek_sohbet = None
+                            st.rerun()
+                    with vazgec:
+                        if st.button("Vazgeç", key=f"sohbet_vazgec_{sohbet['id']}"):
+                            st.session_state.silinecek_sohbet = None
+                            st.rerun()
     st.divider()
 
     st.caption("**AYARLAR**")
@@ -352,3 +427,6 @@ if soru:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
 
     st.session_state.mesajlar.append(yeni_mesaj)
+    # Her turdan sonra sohbetin tamami diske yazilir - boylece sayfa
+    # yenilense veya uygulama yeniden baslasa da gecmis kaybolmaz.
+    sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
