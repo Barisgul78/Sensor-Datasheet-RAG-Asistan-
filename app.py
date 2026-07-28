@@ -44,6 +44,15 @@ st.set_page_config(page_title="Sensör Datasheet RAG Asistanı", layout="wide")
 st.markdown(
     """
     <style>
+    /* Streamlit'in ana icerik alani ustte varsayilan olarak buyuk bir bosluk
+       birakiyor (~6rem); baslik daha yukarida gorunsun diye kucultuluyor.
+       Not: bu testid Streamlit surumune gore degisiyor (1.60.0'da
+       "stMainBlockContainer" - eski surumlerde "stAppViewBlockContainer"
+       idi, bu yuzden ilk denemede hic etki etmemisti). */
+    div[data-testid="stMainBlockContainer"] {
+        padding-top: 1rem;
+    }
+
     section[data-testid="stSidebar"] > div:first-child {
         display: flex;
         flex-direction: column;
@@ -350,17 +359,18 @@ with st.sidebar:
     st.markdown('<div class="sidebar-footer"></div>', unsafe_allow_html=True)
     st.caption("v0.1 · production-ready değil, prototip")
 
-ust_sol, ust_sag = st.columns([6, 1.4], vertical_alignment="center")
-with ust_sol:
-    st.title("Sensör Datasheet Asistanı")
-with ust_sag:
-    kaynak_sayisi = len(kaynak_listesi_al(koleksiyon))
-    if st.button(f"Datasheet'ler ({kaynak_sayisi})",
-                 icon=":material/description:", use_container_width=True):
-        datasheet_drawer(koleksiyon)
+with st.container(key="ust_baslik"):
+    ust_sol, ust_sag = st.columns([6, 1.4], vertical_alignment="center")
+    with ust_sol:
+        st.title("Sensör Datasheet Asistanı")
+    with ust_sag:
+        kaynak_sayisi = len(kaynak_listesi_al(koleksiyon))
+        if st.button(f"Datasheet'ler ({kaynak_sayisi})",
+                     icon=":material/description:", use_container_width=True):
+            datasheet_drawer(koleksiyon)
 
-st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar yalnızca "
-            "yüklenen dokümanlardaki bilgiye dayanır.")
+    st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar yalnızca "
+                "yüklenen dokümanlardaki bilgiye dayanır.")
 
 # chat_input burada cagriliyor ama ekranda hep en altta sabit kalir - kod
 # icindeki sirasi gorsel konumunu etkilemiyor. Erken cagirmamizin sebebi:
@@ -369,116 +379,123 @@ st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar y
 # soru-cevapla ayni ekranda ust uste gorunuyordu.
 soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
 
-if not st.session_state.mesajlar and not soru:
-    # st.container(key=...) Streamlit tarafindan otomatik olarak
-    # "st-key-<key>" CSS sinifi alir - ortalama stilini oradan veriyoruz,
-    # ham HTML icine ikon kisayolu gommekten kaciniyoruz (markdown motoru
-    # ham HTML bloklari icindeki ":material/..." kisayollarini her zaman
-    # islemeyebilir).
-    bos, orta_bos, sag_bos = st.columns([1, 2, 1])
-    with orta_bos:
-        with st.container(key="bos_ekran"):
-            with st.container(key="bos_ekran_ikon"):
-                st.markdown(":material/chat_bubble:")
-            st.markdown("**Henüz bir soru sorulmadı**")
-            st.caption("Yüklenen datasheet'ler hakkında aşağıdan bir soru yazarak başlayın.")
-            st.markdown(
-                ":gray-badge[LMP91000'in besleme voltajı nedir?] "
-                ":gray-badge[TMP117 çalışma sıcaklığı aralığı?] "
-                ":gray-badge[Çıkış tipi nedir?]"
-            )
-
-for mesaj in st.session_state.mesajlar:
-    with st.chat_message(mesaj["rol"]):
-        st.markdown(mesaj["icerik"])
-        if mesaj.get("en_yakin"):
-            st.caption("🎯 Muhtemel kaynak: " + ", ".join(mesaj["en_yakin"]))
-        if mesaj.get("kaynaklar"):
-            with st.expander(f"📎 Kaynaklar ({len(mesaj['kaynaklar'])})"):
-                for kaynak in mesaj["kaynaklar"]:
-                    st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
-        if mesaj.get("uyari"):
-            st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
-        if mesaj.get("model"):
-            # .get() ile okunuyor: bu alan eklenmeden once kaydedilmis eski
-            # sohbetlerde yok, hata vermeden sessizce atlanmali.
-            st.caption(f"🤖 {MODELLER.get(mesaj['model'], mesaj['model'])}")
-
-if soru:
-    # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
-    # gonderilen gecmise anlik soru da karisip tekrar etmis olur. Son kac
-    # mesajin kullanilacagina cevap_uret kendi icinde karar veriyor.
-    onceki_gecmis = list(st.session_state.mesajlar)
-    st.session_state.mesajlar.append({"rol": "user", "icerik": soru})
-    with st.chat_message("user"):
-        st.markdown(soru)
-
-    with st.chat_message("assistant"):
-        with st.spinner("Yanıt hazırlanıyor..."):
-            chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-            try:
-                cevap, kullanilan_model, olaylar = cevap_uret(
-                    soru, chunklar, metadatalar,
-                    model_adi=st.session_state.secili_model, gecmis=onceki_gecmis,
-                    tercih_edilen_key_index=st.session_state.tercih_edilen_key,
+# Sohbet mesajlari sabit yukseklikli, kendi ic kaydirma cubuguna sahip bir
+# kutuya alindi (st.container(height=...) - Streamlit'in resmi/desteklenen
+# ozelligi, DOM'a bagli bir CSS hack degil). Boylece yukaridaki baslik +
+# Datasheet'ler butonu + asagidaki soru kutusu hep goruntude kalir, sadece
+# mesajlarin oldugu ic kutu kayar. Onceki deneme (position:sticky ile
+# basligi sabitlemek) Streamlit'in ic DOM yapisinda ise yaramadi.
+with st.container(height=650, key="sohbet_alani"):
+    if not st.session_state.mesajlar and not soru:
+        # st.container(key=...) Streamlit tarafindan otomatik olarak
+        # "st-key-<key>" CSS sinifi alir - ortalama stilini oradan veriyoruz,
+        # ham HTML icine ikon kisayolu gommekten kaciniyoruz (markdown motoru
+        # ham HTML bloklari icindeki ":material/..." kisayollarini her zaman
+        # islemeyebilir).
+        bos, orta_bos, sag_bos = st.columns([1, 2, 1])
+        with orta_bos:
+            with st.container(key="bos_ekran"):
+                with st.container(key="bos_ekran_ikon"):
+                    st.markdown(":material/chat_bubble:")
+                st.markdown("**Henüz bir soru sorulmadı**")
+                st.caption("Yüklenen datasheet'ler hakkında aşağıdan bir soru yazarak başlayın.")
+                st.markdown(
+                    ":gray-badge[LMP91000'in besleme voltajı nedir?] "
+                    ":gray-badge[TMP117 çalışma sıcaklığı aralığı?] "
+                    ":gray-badge[Çıkış tipi nedir?]"
                 )
-            except RuntimeError as e:
-                # Secili model ve tum yedekler + tum key'ler basarisiz oldu -
-                # kullaniciya cokme yerine anlasilir bir hata gosteriliyor.
-                st.error(f"Yanıt alınamadı, tüm model/API key denemeleri başarısız oldu: {e}")
-                st.session_state.mesajlar.pop()  # eklenen soru geri alinir, tekrar denenebilsin
-                st.stop()
 
-        # Fallback devreye girdiyse (olaylar bos degilse) kullaniciya
-        # gorunur sekilde bildiriliyor - hangi key/modelin neden basarisiz
-        # oldugu, sonra hangisine gecildigi.
-        for olay in olaylar:
-            st.toast(olay, icon="⚠️")
+    for mesaj in st.session_state.mesajlar:
+        with st.chat_message(mesaj["rol"]):
+            st.markdown(mesaj["icerik"])
+            if mesaj.get("en_yakin"):
+                st.caption("🎯 Muhtemel kaynak: " + ", ".join(mesaj["en_yakin"]))
+            if mesaj.get("kaynaklar"):
+                with st.expander(f"📎 Kaynaklar ({len(mesaj['kaynaklar'])})"):
+                    for kaynak in mesaj["kaynaklar"]:
+                        st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+            if mesaj.get("uyari"):
+                st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
+            if mesaj.get("model"):
+                # .get() ile okunuyor: bu alan eklenmeden once kaydedilmis eski
+                # sohbetlerde yok, hata vermeden sessizce atlanmali.
+                st.caption(f"🤖 {MODELLER.get(mesaj['model'], mesaj['model'])}")
 
-        st.markdown(cevap)
+    if soru:
+        # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
+        # gonderilen gecmise anlik soru da karisip tekrar etmis olur. Son kac
+        # mesajin kullanilacagina cevap_uret kendi icinde karar veriyor.
+        onceki_gecmis = list(st.session_state.mesajlar)
+        st.session_state.mesajlar.append({"rol": "user", "icerik": soru})
+        with st.chat_message("user"):
+            st.markdown(soru)
 
-        # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
-        uyari = bool(YOK_KALIBI.search(cevap))
-        yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari, "model": kullanilan_model}
+        with st.chat_message("assistant"):
+            with st.spinner("Yanıt hazırlanıyor..."):
+                chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
+                try:
+                    cevap, kullanilan_model, olaylar = cevap_uret(
+                        soru, chunklar, metadatalar,
+                        model_adi=st.session_state.secili_model, gecmis=onceki_gecmis,
+                        tercih_edilen_key_index=st.session_state.tercih_edilen_key,
+                    )
+                except RuntimeError as e:
+                    # Secili model ve tum yedekler + tum key'ler basarisiz oldu -
+                    # kullaniciya cokme yerine anlasilir bir hata gosteriliyor.
+                    st.error(f"Yanıt alınamadı, tüm model/API key denemeleri başarısız oldu: {e}")
+                    st.session_state.mesajlar.pop()  # eklenen soru geri alinir, tekrar denenebilsin
+                    st.stop()
 
-        if uyari:
-            st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
-        else:
-            # metadatalar mesafeye gore artan sirada geldigi icin ilk farkli
-            # 3 dosya adi, cevaba en cok katki veren kaynaklari gosteriyor.
-            en_yakin_dosyalar = []
-            for meta in metadatalar:
-                if meta["kaynak"] not in en_yakin_dosyalar:
-                    en_yakin_dosyalar.append(meta["kaynak"])
-                if len(en_yakin_dosyalar) == 3:
-                    break
-            yeni_mesaj["en_yakin"] = en_yakin_dosyalar
-            st.caption("🎯 Muhtemel kaynak: " + ", ".join(en_yakin_dosyalar))
+            # Fallback devreye girdiyse (olaylar bos degilse) kullaniciya
+            # gorunur sekilde bildiriliyor - hangi key/modelin neden basarisiz
+            # oldugu, sonra hangisine gecildigi.
+            for olay in olaylar:
+                st.toast(olay, icon="⚠️")
 
-            # Her chunk (dolayisiyla her meta) ayri satir basmak yerine ayni
-            # dosyanin farkli sayfalarini tek satirda birlestiriyoruz -
-            # expander basligindaki sayi chunk sayisi degil benzersiz dosya sayisi olsun.
-            kaynak_sayfalari = {}
-            for meta in metadatalar:
-                kaynak_sayfalari.setdefault(meta["kaynak"], set()).add(meta["sayfa"])
+            st.markdown(cevap)
 
-            kaynaklar_listesi = [
-                {
-                    "dosya": dosya,
-                    "sayfa": ", ".join(
-                        sorted(sayfalar, key=lambda s: int(s.split("-")[0]) if s != "?" else 9999)
-                    ),
-                }
-                for dosya, sayfalar in kaynak_sayfalari.items()
-            ]
-            yeni_mesaj["kaynaklar"] = kaynaklar_listesi
-            with st.expander(f"📎 Kaynaklar ({len(kaynaklar_listesi)})"):
-                for kaynak in kaynaklar_listesi:
-                    st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+            # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
+            uyari = bool(YOK_KALIBI.search(cevap))
+            yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari, "model": kullanilan_model}
 
-        st.caption(f"🤖 {MODELLER.get(kullanilan_model, kullanilan_model)}")
+            if uyari:
+                st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
+            else:
+                # metadatalar mesafeye gore artan sirada geldigi icin ilk farkli
+                # 3 dosya adi, cevaba en cok katki veren kaynaklari gosteriyor.
+                en_yakin_dosyalar = []
+                for meta in metadatalar:
+                    if meta["kaynak"] not in en_yakin_dosyalar:
+                        en_yakin_dosyalar.append(meta["kaynak"])
+                    if len(en_yakin_dosyalar) == 3:
+                        break
+                yeni_mesaj["en_yakin"] = en_yakin_dosyalar
+                st.caption("🎯 Muhtemel kaynak: " + ", ".join(en_yakin_dosyalar))
 
-    st.session_state.mesajlar.append(yeni_mesaj)
-    # Her turdan sonra sohbetin tamami diske yazilir - boylece sayfa
-    # yenilense veya uygulama yeniden baslasa da gecmis kaybolmaz.
-    sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
+                # Her chunk (dolayisiyla her meta) ayri satir basmak yerine ayni
+                # dosyanin farkli sayfalarini tek satirda birlestiriyoruz -
+                # expander basligindaki sayi chunk sayisi degil benzersiz dosya sayisi olsun.
+                kaynak_sayfalari = {}
+                for meta in metadatalar:
+                    kaynak_sayfalari.setdefault(meta["kaynak"], set()).add(meta["sayfa"])
+
+                kaynaklar_listesi = [
+                    {
+                        "dosya": dosya,
+                        "sayfa": ", ".join(
+                            sorted(sayfalar, key=lambda s: int(s.split("-")[0]) if s != "?" else 9999)
+                        ),
+                    }
+                    for dosya, sayfalar in kaynak_sayfalari.items()
+                ]
+                yeni_mesaj["kaynaklar"] = kaynaklar_listesi
+                with st.expander(f"📎 Kaynaklar ({len(kaynaklar_listesi)})"):
+                    for kaynak in kaynaklar_listesi:
+                        st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+
+            st.caption(f"🤖 {MODELLER.get(kullanilan_model, kullanilan_model)}")
+
+        st.session_state.mesajlar.append(yeni_mesaj)
+        # Her turdan sonra sohbetin tamami diske yazilir - boylece sayfa
+        # yenilense veya uygulama yeniden baslasa da gecmis kaybolmaz.
+        sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
