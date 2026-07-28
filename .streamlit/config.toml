@@ -1,3 +1,17 @@
 [theme]
 base = "dark"
-primaryColor = "#4B9EFF"
+primaryColor = "#59AAF8"
+backgroundColor = "#0B0D12"
+secondaryBackgroundColor = "#191D24"
+textColor = "#E9EBEF"
+borderColor = "#22262E"
+baseRadius = "0.75rem"
+buttonRadius = "0.7rem"
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#101318"
+secondaryBackgroundColor = "#171B21"
+
+[client]
+toolbarMode = "minimal"

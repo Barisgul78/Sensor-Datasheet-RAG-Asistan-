@@ -34,6 +34,68 @@ API_KEY = os.environ.get("GOOGLE_API_KEY")
 
 st.set_page_config(page_title="Sensör Datasheet RAG Asistanı", layout="wide")
 
+# Sidebar dikey flex yapiliyor ki footer (v0.1 ...) icerik ne kadar uzun
+# olursa olsun en alta yapissin - mockup'taki gibi.
+st.markdown(
+    """
+    <style>
+    section[data-testid="stSidebar"] > div:first-child {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+    }
+    div[data-testid="stSidebarUserContent"] {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+    }
+    .sidebar-footer {
+        margin-top: auto;
+    }
+
+    /* Bos sohbet ekrani: ikon + baslik + aciklama + oneri etiketleri ortalaniyor.
+       Streamlit'in kendi eleman sarmalayicilari (stMarkdown, stCaption vb.)
+       text-align:left'i miras alinandan daha yuksek oncelikle set ediyor,
+       bu yuzden sadece ust container'a degil tum alt elemanlara da
+       text-align:center uygulamak gerekiyor. */
+    .st-key-bos_ekran, .st-key-bos_ekran * {
+        text-align: center;
+    }
+    .st-key-bos_ekran {
+        margin-top: 48px;
+    }
+    .st-key-bos_ekran_ikon {
+        font-size: 40px;
+        opacity: 0.6;
+    }
+
+    /* Datasheet paneli (st.dialog) sagdan acilan tam yukseklik panele donusuyor.
+       [data-testid="stDialog"] aslinda tam ekran kaplayan, iceriği flex ile
+       ortalayan overlay'in kendisi; gercek panel onun tek alt elemani.
+       Bu yuzden overlay'i saga yasliyoruz, alt elemani da tam yukseklik
+       yapiyoruz. Streamlit'in ic DOM'una bagli - surum yukseltmesinde
+       bozulursa dialog varsayilan olarak ortada acilir, islevsellik kaybolmaz. */
+    div[data-testid="stDialog"] {
+        justify-content: flex-end;
+        align-items: stretch;
+        padding: 0;
+    }
+    div[data-testid="stDialog"] > div {
+        width: 440px;
+        max-width: 90vw;
+        height: 100vh;
+        max-height: 100vh;
+        margin: 0;
+        border-radius: 0;
+        overflow-y: auto;
+        border-left: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: -24px 0 60px rgba(0, 0, 0, 0.4);
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # Model "bu bilgi kaynaklarda yok" cumlesini her zaman ayni sekilde kurmuyor
 # ("bulunmamaktadir", "bulunamamaktadir" gibi varyantlar da kullanabiliyor).
 # Tek sabit string yerine bu kaliplari da yakalayan bir regex kullaniliyor,
@@ -98,6 +160,44 @@ def yeni_pdfleri_isle(koleksiyon, model) -> list[str]:
     return atlanan
 
 
+@st.dialog("Yüklü datasheet'ler", width="small")
+def datasheet_drawer(koleksiyon):
+    """Yuklu datasheet listesini modal pencerede gosterir.
+
+    st.dialog kullaniliyor: mockup'taki sagdan acilan panelin Streamlit'teki
+    en yakin native karsiligi. Dialog icinde st.rerun(scope="fragment")
+    calistigi icin silme sonrasi pencere kapanmadan liste yenileniyor.
+    """
+    kaynaklar = kaynak_listesi_al(koleksiyon)
+    for kaynak in kaynaklar:
+        with st.container(border=True):
+            ikon, orta, sag = st.columns([1, 5, 1], vertical_alignment="center")
+            with ikon:
+                st.markdown(":blue[:material/description:]")
+            with orta:
+                st.markdown(f"**{kaynak}**")
+                st.caption(f"{chunk_sayisi_al(koleksiyon, kaynak)} chunk")
+            with sag:
+                if st.button("", icon=":material/close:", type="tertiary", key=f"sil_{kaynak}"):
+                    st.session_state.silinecek_dosya = kaynak
+                    st.rerun(scope="fragment")
+
+            # Onay adimi: yanlislikla tiklamaya karsi, silme direkt
+            # calismiyor, once "emin misin" sorulup ayri butonla onaylatiliyor.
+            if st.session_state.silinecek_dosya == kaynak:
+                st.warning(f"'{kaynak}' silinsin mi? Bu işlem geri alınamaz.")
+                onay, vazgec = st.columns(2)
+                with onay:
+                    if st.button("Evet, sil", key=f"onay_{kaynak}"):
+                        datasheet_sil(koleksiyon, kaynak)
+                        st.session_state.silinecek_dosya = None
+                        st.rerun(scope="fragment")
+                with vazgec:
+                    if st.button("Vazgeç", key=f"vazgec_{kaynak}"):
+                        st.session_state.silinecek_dosya = None
+                        st.rerun(scope="fragment")
+
+
 if not API_KEY:
     st.error("GOOGLE_API_KEY bulunamadı. Proje köküne .env dosyası oluşturup içine "
               "GOOGLE_API_KEY=senin-key-in yazmalısın.")
@@ -116,18 +216,18 @@ if "silinecek_dosya" not in st.session_state:
     st.session_state.silinecek_dosya = None
 
 with st.sidebar:
-    st.markdown("**Sensör Datasheet RAG**")
-    st.caption("Stajyer Projesi · POC")
+    st.markdown("### Sensör Datasheet RAG")
+    st.markdown(":gray-badge[Stajyer Projesi · POC]")
     st.divider()
 
-    st.subheader("Yeni datasheet ekle")
+    st.caption("**YENİ DATASHEET EKLE**")
     yuklenen = st.file_uploader("PDF yükle", type="pdf", label_visibility="collapsed")
     if yuklenen is not None:
         yuklenen_pdfi_kaydet(yuklenen)
         st.info(f"'{yuklenen.name}' kaydedildi. Embedlemek için "
-                 "'🔄 Verileri yenile' butonuna basın.")
+                 "'Verileri yenile' butonuna basın.")
 
-    if st.button("🔄 Verileri yenile"):
+    if st.button("Verileri yenile", icon=":material/refresh:"):
         with st.spinner("Yeni PDF'ler embedleniyor..."):
             atlanan = yeni_pdfleri_isle(koleksiyon, model)
         for dosya_adi in atlanan:
@@ -137,46 +237,52 @@ with st.sidebar:
         # listesini ayni calisma icinde guncel veriyle basiyor.
     st.divider()
 
-    kaynaklar = kaynak_listesi_al(koleksiyon)
-    st.subheader(f"Yüklü datasheet'ler ({len(kaynaklar)})")
-    for kaynak in kaynaklar:
-        with st.container(border=True):
-            sol, sag = st.columns([5, 1])
-            with sol:
-                st.markdown(f"**{kaynak}**")
-                st.caption(f"{chunk_sayisi_al(koleksiyon, kaynak)} chunk")
-            with sag:
-                if st.button("×", key=f"sil_{kaynak}"):
-                    st.session_state.silinecek_dosya = kaynak
-                    st.rerun()
-
-            # Onay adimi: yanlislikla tiklamaya karsi, silme direkt
-            # calismiyor, once "emin misin" sorulup ayri butonla onaylatiliyor.
-            if st.session_state.silinecek_dosya == kaynak:
-                st.warning(f"'{kaynak}' silinsin mi? Bu işlem geri alınamaz.")
-                onay, vazgec = st.columns(2)
-                with onay:
-                    if st.button("Evet, sil", key=f"onay_{kaynak}"):
-                        datasheet_sil(koleksiyon, kaynak)
-                        st.session_state.silinecek_dosya = None
-                        st.rerun()
-                with vazgec:
-                    if st.button("Vazgeç", key=f"vazgec_{kaynak}"):
-                        st.session_state.silinecek_dosya = None
-                        st.rerun()
-    st.divider()
-
-    st.subheader("Ayarlar")
+    st.caption("**AYARLAR**")
     st.caption(f"Model: **{GEMMA_MODEL_ADI}**")
     st.caption("Vektör DB: **ChromaDB**")
     st.caption(f"Getirilen chunk: **Dinamik** (PDF başına en fazla {PER_KAYNAK_K}, "
                 f"mesafe payı en yakın + {MARJ})")
 
+    st.markdown('<div class="sidebar-footer"></div>', unsafe_allow_html=True)
     st.caption("v0.1 · production-ready değil, prototip")
 
-st.title("Sensör Datasheet Asistanı")
+ust_sol, ust_sag = st.columns([6, 1.4], vertical_alignment="center")
+with ust_sol:
+    st.title("Sensör Datasheet Asistanı")
+with ust_sag:
+    kaynak_sayisi = len(kaynak_listesi_al(koleksiyon))
+    if st.button(f"Datasheet'ler ({kaynak_sayisi})",
+                 icon=":material/description:", use_container_width=True):
+        datasheet_drawer(koleksiyon)
+
 st.caption("Yüklü datasheet'lere dayanarak doğal dilde soru sorun. Cevaplar yalnızca "
             "yüklenen dokümanlardaki bilgiye dayanır.")
+
+# chat_input burada cagriliyor ama ekranda hep en altta sabit kalir - kod
+# icindeki sirasi gorsel konumunu etkilemiyor. Erken cagirmamizin sebebi:
+# kullanici tam bu calismada soru sormussa (soru dolu) bos ekran banner'ini
+# gostermemek. Aksi halde banner, henuz mesajlar listesine eklenmemis yeni
+# soru-cevapla ayni ekranda ust uste gorunuyordu.
+soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
+
+if not st.session_state.mesajlar and not soru:
+    # st.container(key=...) Streamlit tarafindan otomatik olarak
+    # "st-key-<key>" CSS sinifi alir - ortalama stilini oradan veriyoruz,
+    # ham HTML icine ikon kisayolu gommekten kaciniyoruz (markdown motoru
+    # ham HTML bloklari icindeki ":material/..." kisayollarini her zaman
+    # islemeyebilir).
+    bos, orta_bos, sag_bos = st.columns([1, 2, 1])
+    with orta_bos:
+        with st.container(key="bos_ekran"):
+            with st.container(key="bos_ekran_ikon"):
+                st.markdown(":material/chat_bubble:")
+            st.markdown("**Henüz bir soru sorulmadı**")
+            st.caption("Yüklenen datasheet'ler hakkında aşağıdan bir soru yazarak başlayın.")
+            st.markdown(
+                ":gray-badge[LMP91000'in besleme voltajı nedir?] "
+                ":gray-badge[TMP117 çalışma sıcaklığı aralığı?] "
+                ":gray-badge[Çıkış tipi nedir?]"
+            )
 
 for mesaj in st.session_state.mesajlar:
     with st.chat_message(mesaj["rol"]):
@@ -189,8 +295,6 @@ for mesaj in st.session_state.mesajlar:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
         if mesaj.get("uyari"):
             st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
-
-soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
 
 if soru:
     # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
