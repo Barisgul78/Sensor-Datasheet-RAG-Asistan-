@@ -40,6 +40,11 @@ MARJ = 0.03  # en yakin chunk'in mesafesine eklenecek pay (dusuk = siki elenir)
 MIN_CHUNK = 20 # esik hic chunk gecirmezse yine de en yakin bu kadari alinir
 MAX_CHUNK = 25  # esigi gecen chunk cok fazlaysa baglam sismesin diye bu kadara kirpilir
 
+# Takip sorularinda ("onun besleme voltaji kac?" gibi) onceki soru-cevabi
+# modele gostermek icin son kac mesaj prompt'a eklenecek (2 tur = 4 mesaj).
+# Retrieval'a dahil edilmiyor, sadece Gemma'nin gordugu prompt'a ekleniyor.
+SOHBET_GECMISI_UZUNLUGU = 4
+
 
 def kaynak_listesi_al(koleksiyon) -> list[str]:
     """Koleksiyondaki tum benzersiz PDF (kaynak) adlarini dondurur."""
@@ -87,8 +92,19 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
     return chunklar[:kesim], metadatalar[:kesim], distanceler[:kesim]
 
 
-def cevap_uret(soru: str, chunklar: list[str], metadatalar: list[dict], gemini_client) -> str:
-    """Chunk'lardan kaynak etiketli baglam olusturup Gemma'ya gonderir, cevap metnini dondurur."""
+def cevap_uret(
+    soru: str,
+    chunklar: list[str],
+    metadatalar: list[dict],
+    gemini_client,
+    gecmis: list[dict] | None = None,
+) -> str:
+    """Chunk'lardan kaynak etiketli baglam olusturup Gemma'ya gonderir, cevap metnini dondurur.
+
+    gecmis verilirse (onceki {"rol", "icerik"} mesajlari), takip sorularinda
+    ("onun calisma sicakligi kac?" gibi) model onceki turu de goz onunde
+    bulundurabilsin diye prompt'a eklenir. Retrieval'i etkilemez.
+    """
     # Her chunk "Kaynak N (dosya.pdf, Sayfa X)" etiketiyle veriliyor ki model
     # hangi bilginin hangi PDF'ten geldigini ayirt edebilsin ve birden fazla
     # kaynagi/PDF'i birlikte degerlendirebilsin.
@@ -96,6 +112,18 @@ def cevap_uret(soru: str, chunklar: list[str], metadatalar: list[dict], gemini_c
         f"Kaynak {i + 1} ({meta['kaynak']}, Sayfa {meta['sayfa']}):\n{chunk}"
         for i, (chunk, meta) in enumerate(zip(chunklar, metadatalar))
     )
+
+    gecmis_blogu = ""
+    if gecmis:
+        son_gecmis = gecmis[-SOHBET_GECMISI_UZUNLUGU:]
+        gecmis_metni = "\n".join(
+            f"{'Kullanici' if m['rol'] == 'user' else 'Asistan'}: {m['icerik']}"
+            for m in son_gecmis
+        )
+        gecmis_blogu = f"""Onceki konusma (baglam icin, yeni soruyu buna gore degerlendir):
+{gecmis_metni}
+
+"""
 
     prompt = f"""Asagidaki kaynaklari kullanarak soruyu yanitla. Cevap birden
 fazla kaynaktan gelen bilgiyi birlestirmeyi gerektirebilir; tum kaynaklari
@@ -114,7 +142,7 @@ bunlar sadece asagidaki baglami sana ayirt ettirmek icin ic kullanim
 etiketleridir, kullaniciya gosterilmiyor. Bir kaynaktan bahsetmen gerekirse
 PDF dosya adini kullan (orn. "GS+7CO datasheet'ine gore...").
 
-{baglam}
+{gecmis_blogu}{baglam}
 
 Soru: {soru}"""
 

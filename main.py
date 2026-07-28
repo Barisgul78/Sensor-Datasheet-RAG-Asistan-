@@ -22,7 +22,7 @@ if not API_KEY:
 # Gemma 3 modelleri Gemini API'den kaldirildi, yerine Gemma 4 ailesi geldi.
 # gemma-4-31b-it (31B dense) Google tarafinda sik 500 INTERNAL hatasi veriyor (bilinen sorun),
 # bu yuzden daha kucuk "gemma-4-26b-a4b-it" (MoE) modeli kullaniliyor.
-MODEL_ADI = "gemma-4-26b-a4b-it"
+MODEL_ADI = "gemma-4-31b-a4b-it"
 
 client = genai.Client(api_key=API_KEY)
 

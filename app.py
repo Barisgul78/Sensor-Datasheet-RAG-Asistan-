@@ -193,6 +193,10 @@ for mesaj in st.session_state.mesajlar:
 soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
 
 if soru:
+    # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
+    # gonderilen gecmise anlik soru da karisip tekrar etmis olur. Son kac
+    # mesajin kullanilacagina cevap_uret kendi icinde karar veriyor.
+    onceki_gecmis = list(st.session_state.mesajlar)
     st.session_state.mesajlar.append({"rol": "user", "icerik": soru})
     with st.chat_message("user"):
         st.markdown(soru)
@@ -200,7 +204,7 @@ if soru:
     with st.chat_message("assistant"):
         with st.spinner("Yanıt hazırlanıyor..."):
             chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-            cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client)
+            cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client, gecmis=onceki_gecmis)
 
         st.markdown(cevap)
 
