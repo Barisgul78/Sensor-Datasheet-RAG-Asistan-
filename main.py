@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from google import genai
 
 # .env dosyasindaki degiskenleri ortam degiskenlerine yukler
-load_dotenv()
+load_dotenv(override=True)
 
 # API key .env dosyasindan okunuyor (kod icine yazilmiyor, guvenlik icin)
 API_KEY = os.environ.get("GOOGLE_API_KEY")
@@ -20,9 +20,10 @@ if not API_KEY:
     )
 
 # Gemma 3 modelleri Gemini API'den kaldirildi, yerine Gemma 4 ailesi geldi.
-# gemma-4-31b-it (31B dense) Google tarafinda sik 500 INTERNAL hatasi veriyor (bilinen sorun),
-# bu yuzden daha kucuk "gemma-4-26b-a4b-it" (MoE) modeli kullaniliyor.
-MODEL_ADI = "gemma-4-31b-a4b-it"
+# Not: "gemma-4-31b-a4b-it" adiyla denenirse API 404 donuyor - o isimde bir
+# model yok. Gercek adi "gemma-4-31b-it"; bu adla canli test edildi ve
+# sorunsuz calisiyor.
+MODEL_ADI = "gemma-4-31b-it"
 
 client = genai.Client(api_key=API_KEY)
 

@@ -2,31 +2,34 @@
 RAG sorgu akisi: kullanicidan soru alir, ChromaDB'de en alakali chunk'lari
 bulur, bunlari baglam olarak Gemini API'ye gonderip cevap alir.
 """
-import os
 import sys
 
 import chromadb
 from dotenv import load_dotenv
-from google import genai
 from sentence_transformers import SentenceTransformer
 
 from embed_kaydet import MODEL_ADI
+from llm_istemci import api_keyleri_al, metin_uret
 
 # .env dosyasindaki degiskenleri ortam degiskenlerine yukler
 load_dotenv()
 
-API_KEY = os.environ.get("GOOGLE_API_KEY")
-
-if not API_KEY:
+if not api_keyleri_al():
     raise SystemExit(
         "HATA: GOOGLE_API_KEY bulunamadi.\n"
         "Proje kokune .env dosyasi olustur, icine sunu yaz:\n"
         "GOOGLE_API_KEY=senin-key-in"
     )
 
-# main.py ile ayni model kullaniliyor (500 hatasi yasanan buyuk modelin
-# yerine gecen kucuk, stabil model).
-GEMMA_MODEL_ADI = "gemma-4-26b-a4b-it"
+# UI'da gosterilen ad -> API'ye gonderilen gercek model adi. Ilk eleman
+# varsayilan/tercih edilen model, geri kalani sirayla yedek olarak denenir.
+# Not: "gemma-4-31b-a4b-it" API'de yok (404 doner), gercek ad "gemma-4-31b-it" -
+# bu adla canli test edildi, sorunsuz calisiyor.
+MODELLER = {
+    "gemma-4-26b-a4b-it": "Gemma 4 26B",
+    "gemma-4-31b-it": "Gemma 4 31B",
+}
+VARSAYILAN_MODEL = next(iter(MODELLER))
 
 # Dinamik top-k ayarlari: sabit n_sonuc yerine mesafe esigine gore degisken
 # sayida chunk donduruluyor, dogru chunk sabit siranin disinda kalirsa
@@ -96,14 +99,23 @@ def cevap_uret(
     soru: str,
     chunklar: list[str],
     metadatalar: list[dict],
-    gemini_client,
+    model_adi: str = VARSAYILAN_MODEL,
     gecmis: list[dict] | None = None,
-) -> str:
-    """Chunk'lardan kaynak etiketli baglam olusturup Gemma'ya gonderir, cevap metnini dondurur.
+    tercih_edilen_key_index: int | None = None,
+) -> tuple[str, str, list[str]]:
+    """Chunk'lardan kaynak etiketli baglam olusturup Gemma'ya gonderir, (cevap, kullanilan_model, olaylar) dondurur.
 
     gecmis verilirse (onceki {"rol", "icerik"} mesajlari), takip sorularinda
     ("onun calisma sicakligi kac?" gibi) model onceki turu de goz onunde
     bulundurabilsin diye prompt'a eklenir. Retrieval'i etkilemez.
+
+    model_adi ile secilen model veya API key hata verirse, llm_istemci
+    MODELLER'daki diger key/modelleri sirayla dener; olaylar listesi bu
+    denemelerden hangilerinin basarisiz oldugunu aciklar (bos ise ilk
+    denemede basarili olunmus demektir), kullanilan_model ise cevabi
+    gercekte hangi modelin urettigini soyler. tercih_edilen_key_index
+    verilirse, .env'deki key'ler arasinda o key ilk denenir (fallback
+    yine calisir, sadece deneme sirasini degistirir).
     """
     # Her chunk "Kaynak N (dosya.pdf, Sayfa X)" etiketiyle veriliyor ki model
     # hangi bilginin hangi PDF'ten geldigini ayirt edebilsin ve birden fazla
@@ -146,11 +158,11 @@ PDF dosya adini kullan (orn. "GS+7CO datasheet'ine gore...").
 
 Soru: {soru}"""
 
-    response = gemini_client.models.generate_content(
-        model=GEMMA_MODEL_ADI,
-        contents=prompt,
+    yedekler = [m for m in MODELLER if m != model_adi]
+    return metin_uret(
+        prompt, model_adi, yedek_modeller=yedekler,
+        tercih_edilen_key_index=tercih_edilen_key_index,
     )
-    return response.text
 
 
 if __name__ == "__main__":
@@ -162,7 +174,6 @@ if __name__ == "__main__":
     koleksiyon = client.get_collection("datasheet_chunks")
 
     model = SentenceTransformer(MODEL_ADI)
-    gemini_client = genai.Client(api_key=API_KEY)
 
     soru = input("Sorunuzu yazin: ")
 
@@ -171,5 +182,7 @@ if __name__ == "__main__":
     for meta, dist in zip(metadatalar, distanceler):
         print(f"  [{meta['kaynak']}] Sayfa {meta['sayfa']} - mesafe {dist:.4f}")
 
-    cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client)
-    print("\nCevap:", cevap)
+    cevap, kullanilan_model, olaylar = cevap_uret(soru, chunklar, metadatalar)
+    for olay in olaylar:
+        print("UYARI:", olay)
+    print(f"\nCevap ({kullanilan_model}):", cevap)

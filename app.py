@@ -10,7 +10,6 @@ from datetime import datetime
 import chromadb
 import streamlit as st
 from dotenv import load_dotenv
-from google import genai
 from sentence_transformers import SentenceTransformer
 
 from embed_kaydet import (
@@ -21,18 +20,22 @@ from embed_kaydet import (
     pdf_isle,
     pdf_islendi_mi,
 )
+from llm_istemci import api_keyleri_al
 from rag_sorgu import (
-    GEMMA_MODEL_ADI,
     MARJ,
+    MODELLER,
     PER_KAYNAK_K,
+    VARSAYILAN_MODEL,
     alakali_chunklari_bul,
     cevap_uret,
     kaynak_listesi_al,
 )
 from sohbet_gecmisi import sohbet_kaydet, sohbet_listesi_al, sohbet_sil, sohbet_yukle
 
-load_dotenv()
-API_KEY = os.environ.get("GOOGLE_API_KEY")
+# override=True: .env'de key degistirilip sadece soru sorularak (process
+# yeniden baslatilmadan) rerun tetiklendiginde de yeni degerler okunsun -
+# aksi halde eski, process baslarken yuklenmis key'ler kullanilmaya devam eder.
+load_dotenv(override=True)
 
 st.set_page_config(page_title="Sensör Datasheet RAG Asistanı", layout="wide")
 
@@ -113,17 +116,18 @@ YOK_KALIBI = re.compile(r"kaynaklar\w*\s+(yok|bulunmamaktad[ıi]r|bulunamamaktad
 
 @st.cache_resource
 def kaynaklari_yukle():
-    """ChromaDB koleksiyonunu, embedding modelini ve Gemini client'i bir kere yukler.
+    """ChromaDB koleksiyonunu ve embedding modelini bir kere yukler.
 
     Streamlit her etkilesimde script'i bastan calistirdigi icin, agir
     kaynaklarin (model, DB baglantisi) tekrar tekrar yuklenmemesi icin
-    cache'leniyor.
+    cache'leniyor. Gemini client burada degil, llm_istemci icinde key
+    basina cache'leniyor - cunku key/model fallback denemesi calisma
+    zamaninda hangi client'in kullanilacagina kendisi karar veriyor.
     """
     client = chromadb.PersistentClient(path="./chroma_db")
     koleksiyon = client.get_collection("datasheet_chunks")
     model = SentenceTransformer(MODEL_ADI)
-    gemini_client = genai.Client(api_key=API_KEY)
-    return koleksiyon, model, gemini_client
+    return koleksiyon, model
 
 
 def yuklenen_pdfi_kaydet(uploaded_file) -> str:
@@ -215,13 +219,15 @@ def datasheet_drawer(koleksiyon):
                         st.rerun(scope="fragment")
 
 
-if not API_KEY:
+bulunan_key_sayisi = len(api_keyleri_al())
+if bulunan_key_sayisi == 0:
     st.error("GOOGLE_API_KEY bulunamadı. Proje köküne .env dosyası oluşturup içine "
-              "GOOGLE_API_KEY=senin-key-in yazmalısın.")
+              "GOOGLE_API_KEY=senin-key-in yazmalısın. Birden fazla key eklemek "
+              "istersen GOOGLE_API_KEY_2, GOOGLE_API_KEY_3 diye devam edebilirsin.")
     st.stop()
 
 try:
-    koleksiyon, model, gemini_client = kaynaklari_yukle()
+    koleksiyon, model = kaynaklari_yukle()
 except Exception:
     st.error("ChromaDB koleksiyonu bulunamadı. Önce `python embed_kaydet.py` "
               "çalıştırılıp PDF'ler işlenmeli.")
@@ -235,6 +241,10 @@ if "sohbet_id" not in st.session_state:
     st.session_state.sohbet_id = yeni_sohbet_id()
 if "silinecek_sohbet" not in st.session_state:
     st.session_state.silinecek_sohbet = None
+if "secili_model" not in st.session_state:
+    st.session_state.secili_model = VARSAYILAN_MODEL
+if "tercih_edilen_key" not in st.session_state:
+    st.session_state.tercih_edilen_key = 1
 
 with st.sidebar:
     st.markdown("### Sensör Datasheet RAG")
@@ -313,7 +323,26 @@ with st.sidebar:
     st.divider()
 
     st.caption("**AYARLAR**")
-    st.caption(f"Model: **{GEMMA_MODEL_ADI}**")
+    st.caption("Model")
+    st.selectbox(
+        "Model", options=list(MODELLER), format_func=lambda m: MODELLER[m],
+        key="secili_model", label_visibility="collapsed",
+    )
+    yedek_modeller = [ad for ad in MODELLER if ad != st.session_state.secili_model]
+    yedek_metni = ", ".join(MODELLER[m] for m in yedek_modeller) or "yok"
+    st.caption(f"Hata olursa denenecek: **{yedek_metni}** · "
+               f"**{bulunan_key_sayisi}** API key bulundu")
+
+    if bulunan_key_sayisi > 1:
+        # Tek key varken secilecek bir sey olmadigi icin gosterilmiyor.
+        # Secilen key basarisiz olursa fallback yine calisir, sadece
+        # deneme sirasini degistiriyor.
+        st.caption("Once denenecek key")
+        st.selectbox(
+            "Once denenecek key", options=list(range(1, bulunan_key_sayisi + 1)),
+            format_func=lambda i: f"Key {i}", key="tercih_edilen_key",
+            label_visibility="collapsed",
+        )
     st.caption("Vektör DB: **ChromaDB**")
     st.caption(f"Getirilen chunk: **Dinamik** (PDF başına en fazla {PER_KAYNAK_K}, "
                 f"mesafe payı en yakın + {MARJ})")
@@ -370,6 +399,10 @@ for mesaj in st.session_state.mesajlar:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
         if mesaj.get("uyari"):
             st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
+        if mesaj.get("model"):
+            # .get() ile okunuyor: bu alan eklenmeden once kaydedilmis eski
+            # sohbetlerde yok, hata vermeden sessizce atlanmali.
+            st.caption(f"🤖 {MODELLER.get(mesaj['model'], mesaj['model'])}")
 
 if soru:
     # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
@@ -383,13 +416,30 @@ if soru:
     with st.chat_message("assistant"):
         with st.spinner("Yanıt hazırlanıyor..."):
             chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
-            cevap = cevap_uret(soru, chunklar, metadatalar, gemini_client, gecmis=onceki_gecmis)
+            try:
+                cevap, kullanilan_model, olaylar = cevap_uret(
+                    soru, chunklar, metadatalar,
+                    model_adi=st.session_state.secili_model, gecmis=onceki_gecmis,
+                    tercih_edilen_key_index=st.session_state.tercih_edilen_key,
+                )
+            except RuntimeError as e:
+                # Secili model ve tum yedekler + tum key'ler basarisiz oldu -
+                # kullaniciya cokme yerine anlasilir bir hata gosteriliyor.
+                st.error(f"Yanıt alınamadı, tüm model/API key denemeleri başarısız oldu: {e}")
+                st.session_state.mesajlar.pop()  # eklenen soru geri alinir, tekrar denenebilsin
+                st.stop()
+
+        # Fallback devreye girdiyse (olaylar bos degilse) kullaniciya
+        # gorunur sekilde bildiriliyor - hangi key/modelin neden basarisiz
+        # oldugu, sonra hangisine gecildigi.
+        for olay in olaylar:
+            st.toast(olay, icon="⚠️")
 
         st.markdown(cevap)
 
         # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
         uyari = bool(YOK_KALIBI.search(cevap))
-        yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari}
+        yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari, "model": kullanilan_model}
 
         if uyari:
             st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
@@ -425,6 +475,8 @@ if soru:
             with st.expander(f"📎 Kaynaklar ({len(kaynaklar_listesi)})"):
                 for kaynak in kaynaklar_listesi:
                     st.caption(f"**{kaynak['dosya']}** · sayfa {kaynak['sayfa']}")
+
+        st.caption(f"🤖 {MODELLER.get(kullanilan_model, kullanilan_model)}")
 
     st.session_state.mesajlar.append(yeni_mesaj)
     # Her turdan sonra sohbetin tamami diske yazilir - boylece sayfa
