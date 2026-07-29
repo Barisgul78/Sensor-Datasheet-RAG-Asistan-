@@ -20,6 +20,7 @@ from embed_kaydet import (
     pdf_isle,
     pdf_islendi_mi,
 )
+from geri_bildirim import ETIKETLER, geri_bildirim_kaydet
 from llm_istemci import api_keyleri_al
 from rag_sorgu import (
     MARJ,
@@ -228,6 +229,67 @@ def datasheet_drawer(koleksiyon):
                         st.rerun(scope="fragment")
 
 
+def geri_bildirim_bloklari(mesaj: dict, indeks: int) -> None:
+    """Bir assistant mesajinin altina begeni/begenmeme arayuzunu basar.
+
+    Uc durum: (a) daha once oy verilmisse sadece ozet caption gosterilir -
+    st.feedback() baslangic degeri almadigi icin verilmis bir oyu tekrar
+    dolu gostermenin yolu yok, bu yuzden tek seferlik kabul ediliyor;
+    (b) hic oy yoksa thumbs widget'i gosterilir; (c) az once begenilmedi
+    ise etiket+not formu acilir. Begeni (up) sadece mesaja isaretlenir,
+    log dosyasina yazilmaz - sadece begenmeme (down) teshis icin loglanir.
+    """
+    verilen = mesaj.get("geri_bildirim")
+    if verilen:
+        if verilen["puan"] == "up":
+            st.caption("👍 Beğenildi")
+        else:
+            ozet = f"👎 {verilen['etiket']}"
+            if verilen.get("not"):
+                ozet += f" · \"{verilen['not']}\""
+            st.caption(ozet)
+        return
+
+    if st.session_state.geri_bildirim_formu == indeks:
+        with st.container(border=True):
+            etiket = st.radio("Sorun ne?", ETIKETLER, key=f"fb_etiket_{indeks}")
+            not_metni = st.text_input(
+                "Kısa açıklama (opsiyonel)",
+                key=f"fb_not_{indeks}",
+                placeholder="örn. H2S değerini CO datasheet'inden almış",
+            )
+            gonder, vazgec = st.columns(2)
+            with gonder:
+                if st.button("Gönder", key=f"fb_gonder_{indeks}"):
+                    onceki = st.session_state.mesajlar[indeks - 1] if indeks > 0 else None
+                    soru = onceki["icerik"] if onceki and onceki["rol"] == "user" else ""
+                    geri_bildirim_kaydet(
+                        soru=soru, cevap=mesaj["icerik"], model=mesaj.get("model", ""),
+                        etiket=etiket, not_metni=not_metni,
+                        chunk_bilgi=mesaj.get("chunk_bilgi", []),
+                        sohbet_id=st.session_state.sohbet_id,
+                    )
+                    mesaj["geri_bildirim"] = {"puan": "down", "etiket": etiket, "not": not_metni}
+                    sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
+                    st.session_state.geri_bildirim_formu = None
+                    st.rerun()
+            with vazgec:
+                if st.button("Vazgeç", key=f"fb_vazgec_{indeks}"):
+                    st.session_state.geri_bildirim_formu = None
+                    st.rerun()
+        return
+
+    oy = st.feedback("thumbs", key=f"fb_{st.session_state.sohbet_id}_{indeks}")
+    if oy == 1:
+        mesaj["geri_bildirim"] = {"puan": "up"}
+        sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
+        st.toast("Teşekkürler, kaydedildi.")
+        st.rerun()
+    elif oy == 0:
+        st.session_state.geri_bildirim_formu = indeks
+        st.rerun()
+
+
 bulunan_key_sayisi = len(api_keyleri_al())
 if bulunan_key_sayisi == 0:
     st.error("GOOGLE_API_KEY bulunamadı. Proje köküne .env dosyası oluşturup içine "
@@ -250,6 +312,8 @@ if "sohbet_id" not in st.session_state:
     st.session_state.sohbet_id = yeni_sohbet_id()
 if "silinecek_sohbet" not in st.session_state:
     st.session_state.silinecek_sohbet = None
+if "geri_bildirim_formu" not in st.session_state:
+    st.session_state.geri_bildirim_formu = None
 if "secili_model" not in st.session_state:
     st.session_state.secili_model = VARSAYILAN_MODEL
 if "tercih_edilen_key" not in st.session_state:
@@ -405,7 +469,7 @@ with st.container(height=650, key="sohbet_alani"):
                     ":gray-badge[Çıkış tipi nedir?]"
                 )
 
-    for mesaj in st.session_state.mesajlar:
+    for indeks, mesaj in enumerate(st.session_state.mesajlar):
         with st.chat_message(mesaj["rol"]):
             st.markdown(mesaj["icerik"])
             if mesaj.get("en_yakin"):
@@ -420,6 +484,8 @@ with st.container(height=650, key="sohbet_alani"):
                 # .get() ile okunuyor: bu alan eklenmeden once kaydedilmis eski
                 # sohbetlerde yok, hata vermeden sessizce atlanmali.
                 st.caption(f"🤖 {MODELLER.get(mesaj['model'], mesaj['model'])}")
+            if mesaj["rol"] == "assistant":
+                geri_bildirim_bloklari(mesaj, indeks)
 
     if soru:
         # Yeni soru eklenmeden onceki gecmis ayri alinir - yoksa cevap_uret'e
@@ -457,6 +523,13 @@ with st.container(height=650, key="sohbet_alani"):
             # Model "kaynaklarda yok" derse kaynak kutusu yerine uyari gosteriliyor.
             uyari = bool(YOK_KALIBI.search(cevap))
             yeni_mesaj = {"rol": "assistant", "icerik": cevap, "uyari": uyari, "model": kullanilan_model}
+            # chunk_bilgi, geri bildirim (dislike) teshisinde kullanilir: hangi
+            # dosya/sayfadan hangi mesafeyle chunk geldigi. uyari/else ayriminda
+            # ortak - "kaynaklarda yok" cevaplari da bu bilgiyle teshis edilebilsin.
+            yeni_mesaj["chunk_bilgi"] = [
+                {"dosya": meta["kaynak"], "sayfa": meta["sayfa"], "mesafe": round(dist, 4)}
+                for meta, dist in zip(metadatalar, distanceler)
+            ]
 
             if uyari:
                 st.warning("Bu bilgi yüklenen datasheet'lerde bulunamadı.")
@@ -495,7 +568,14 @@ with st.container(height=650, key="sohbet_alani"):
 
             st.caption(f"🤖 {MODELLER.get(kullanilan_model, kullanilan_model)}")
 
-        st.session_state.mesajlar.append(yeni_mesaj)
+            # yeni_mesaj, geri_bildirim_bloklari onun icindeki alanlari (orn.
+            # gonderilince "geri_bildirim") mutasyona ugratabilsin diye
+            # widget cizilmeden once listeye eklenir - aksi halde "Gonder"
+            # tiklandiginda henuz listede olmayan bir mesaji kaydetmeye
+            # calisirdik.
+            st.session_state.mesajlar.append(yeni_mesaj)
+            geri_bildirim_bloklari(yeni_mesaj, len(st.session_state.mesajlar) - 1)
+
         # Her turdan sonra sohbetin tamami diske yazilir - boylece sayfa
         # yenilense veya uygulama yeniden baslasa da gecmis kaybolmaz.
         sohbet_kaydet(st.session_state.sohbet_id, st.session_state.mesajlar)
