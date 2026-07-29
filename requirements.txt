@@ -1,0 +1,14 @@
+# Sadece dogrudan bagimliliklar listelenir - alt bagimliliklar (torch, numpy,
+# transformers, huggingface_hub vb.) pip tarafindan otomatik cozulur. Surumler
+# su an calisan/test edilmis surumlere sabitlendi, baska bilgisayarda ayni
+# davranisi garanti etmek icin.
+
+streamlit==1.60.0            # app.py - web arayuzu
+chromadb==1.5.9              # app.py, rag_sorgu.py, embed_kaydet.py - vektor veritabani
+sentence-transformers==5.6.0 # app.py, rag_sorgu.py, embed_kaydet.py - embedding modeli (e5)
+pdfplumber==0.11.10          # pdf_okuyucu.py - PDF'den metin cikarma
+google-genai==2.11.0         # llm_istemci.py - Gemini/Gemma API istemcisi
+python-dotenv==1.2.2         # app.py, rag_sorgu.py, main.py - .env dosyasini okuma
+
+# Not: sentence-transformers kurulurken PyTorch da beraberinde iner (~2 GB),
+# ilk kurulum bu yuzden uzun surebilir.

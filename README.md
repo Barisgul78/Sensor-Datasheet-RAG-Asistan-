@@ -1,1 +1,141 @@
-# Sens-r-Datasheet-RAG-Asistan-# Sensor-Datasheet-RAG-Asistan-
+# Sensör Datasheet RAG Asistanı
+
+Gaz dedektörü sensör datasheet'lerini (PDF) yükleyip, doğal dilde soru-cevap
+yapabilen bir RAG (Retrieval-Augmented Generation) web arayüzü.
+
+> Stajyer öğrenme projesi, prototip aşamasında. Framework kullanılmadan
+> (LangChain vb.) sade ve adım adım takip edilebilir kod hedeflendi.
+
+## Özellikler
+
+- Yüklenen datasheet'lere dayanarak doğal dilde soru-cevap
+- Her cevapta kaynak gösterimi (hangi PDF, hangi sayfa)
+- Sohbet geçmişi kaydı ve geri yükleme
+- Birden fazla model/API key desteği - biri hata verirse otomatik diğerine geçer
+- Cevaplara 👍/👎 geri bildirim; beğenilmeyenler etiket+not ile loglanır
+
+## Gereksinimler
+
+- Python 3.10+
+- İnternet bağlantısı (ilk kurulumda embedding modeli iner, sorgularda Gemini API'ye erişim gerekir)
+- Ücretsiz Google AI Studio API key
+
+## Kurulum
+
+1. Repoyu klonla ve klasöre gir
+
+   ```bash
+   git clone https://github.com/Barisgul78/Sensor-Datasheet-RAG-Asistan-.git
+   cd Sensor-Datasheet-RAG-Asistan-
+   ```
+
+2. Sanal ortam oluştur ve etkinleştir
+
+   ```bash
+   python -m venv .venv
+   # Windows:
+   .venv\Scripts\activate
+   # Linux/macOS:
+   source .venv/bin/activate
+   ```
+
+3. Bağımlılıkları kur
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+   `sentence-transformers` beraberinde PyTorch'u da indirir (~2 GB), ilk
+   kurulum bu yüzden biraz uzun sürebilir.
+
+4. API key'ini ayarla
+
+   [Google AI Studio](https://aistudio.google.com/apikey)'dan ücretsiz bir
+   API key al. Proje kökünde `.env.example` dosyasını `.env` olarak kopyala
+   ve içine key'ini yaz:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```
+   GOOGLE_API_KEY=senin-key-in
+   ```
+
+   **Key kod içine asla yazılmaz** - `.env` dosyası `.gitignore`'da olduğu
+   için repoya gitmez. Birden fazla key eklemek istersen (kota dolunca
+   otomatik diğerine geçilir) `GOOGLE_API_KEY_2`, `GOOGLE_API_KEY_3` diye
+   devam edebilirsin.
+
+5. Datasheet'lerini ekle
+
+   PDF dosyalarını `datasheets/` klasörüne kopyala (bu klasördeki PDF'ler
+   repoya dahil değildir, üretici dökümanları olduğu için).
+
+6. PDF'leri işle (embed et)
+
+   ```bash
+   python embed_kaydet.py
+   ```
+
+   Bu adım her PDF'i okuyup parçalara ayırır, embedding'e çevirir ve
+   `chroma_db/` altında yerel vektör veritabanına yazar. Zaten işlenmiş
+   PDF'ler otomatik atlanır, tekrar çalıştırmak güvenlidir.
+
+## Çalıştırma
+
+```bash
+streamlit run app.py
+```
+
+Tarayıcı otomatik açılmazsa `http://localhost:8501` adresine git.
+
+## Yeni datasheet ekleme
+
+İki yoldan biriyle yapılabilir:
+
+- **Arayüzden**: sol paneldeki "PDF yükle" kutusuna dosyayı sürükle, sonra
+  "Verileri yenile" butonuna bas. İşlem uygulama içinde yapılır, terminale
+  dönmene gerek yok.
+- **Terminalden**: PDF'i `datasheets/` klasörüne kopyala, `python
+  embed_kaydet.py` çalıştır.
+
+## Proje yapısı
+
+| Dosya | Görevi |
+|---|---|
+| `app.py` | Streamlit web arayüzü |
+| `rag_sorgu.py` | Chunk arama + prompt kurma + cevap üretme akışı |
+| `llm_istemci.py` | Gemini/Gemma API çağrısı, key/model fallback |
+| `embed_kaydet.py` | PDF'leri işleyip ChromaDB'ye embedleme |
+| `pdf_okuyucu.py` | PDF'den metin çıkarma ve chunk'lama |
+| `sohbet_gecmisi.py` | Sohbetlerin diske kaydı/okunması |
+| `geri_bildirim.py` | 👎 geri bildirimlerinin teşhis logu |
+
+## Nasıl çalışır
+
+1. PDF'ler sayfa sayfa okunup cümle sınırlarına göre parçalara (chunk) bölünür
+2. Her chunk `intfloat/multilingual-e5-base` modeliyle embedding'e çevrilir
+3. Sorulan soru da embed edilip ChromaDB'de cosine benzerliğine göre en
+   yakın chunk'lar aranır (her PDF'ten ayrı ayrı, en yakın mesafeye göreceli
+   bir payla dinamik sayıda chunk seçilir)
+4. Bulunan chunk'lar kaynak (dosya + sayfa) etiketiyle birlikte bağlam
+   olarak Gemma modeline gönderilir, cevap bu bağlama dayanarak üretilir
+
+## Geri bildirim
+
+Bir cevap 👎 alırsa, kullanıcıdan hata tipi (yanlış datasheet, eksik cevap,
+uydurma bilgi vb.) ve kısa bir not istenir. Kayıt `geri_bildirim.jsonl`'e
+soru, cevap, model ve o cevabı üreten chunk'ların dosya/sayfa/mesafe
+bilgisiyle birlikte yazılır. Yeterince kayıt biriktiğinde bu dosya, hataların
+retrieval mi (yanlış chunk bulma) yoksa üretim mi (chunk doğru ama model
+yanlış kullanmış) kaynaklı olduğunu teşhis etmek için kullanılabilir.
+
+## Sorun giderme
+
+| Belirti | Sebep / çözüm |
+|---|---|
+| "ChromaDB koleksiyonu bulunamadı" | `python embed_kaydet.py` henüz çalıştırılmamış |
+| "GOOGLE_API_KEY bulunamadı" | `.env` dosyası yok veya proje kökünde değil |
+| İlk çalıştırma çok yavaş | Embedding modeli (~1 GB) HuggingFace'ten bir kereliğine iniyor |
+| "metin çıkarılamadı, atlandı" uyarısı | Taranmış/resimli PDF - pdfplumber metin bulamıyor, OCR gerekir |
