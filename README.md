@@ -29,7 +29,11 @@ yapabilen bir RAG (Retrieval-Augmented Generation) web arayüzü.
    cd Sensor-Datasheet-RAG-Asistan-
    ```
 
-2. Sanal ortam oluştur ve etkinleştir
+2. Sanal ortam oluştur ve etkinleştir (opsiyonel ama önerilir)
+
+   Zorunlu değil - atlayıp bir sonraki adımda paketleri direkt sistem
+   Python'ına da kurabilirsin. Sanal ortam sadece bu projenin paketlerini
+   diğer projelerden izole tutar, çakışmayı önler.
 
    ```bash
    python -m venv .venv
