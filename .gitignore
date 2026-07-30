@@ -5,3 +5,4 @@ chroma_db/
 datasheets/*.pdf
 chat_gecmisi/
 geri_bildirim.jsonl
+main.py
