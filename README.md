@@ -29,11 +29,10 @@ yapabilen bir RAG (Retrieval-Augmented Generation) web arayüzü.
    cd Sensor-Datasheet-RAG-Asistan-
    ```
 
-2. Sanal ortam oluştur ve etkinleştir (opsiyonel ama önerilir)
+2. Sanal ortam oluştur ve etkinleştir (isteğe bağlı)
 
-   Zorunlu değil - atlayıp bir sonraki adımda paketleri direkt sistem
-   Python'ına da kurabilirsin. Sanal ortam sadece bu projenin paketlerini
-   diğer projelerden izole tutar, çakışmayı önler.
+   Zorunlu değil - paketleri direkt sistem Python'ına da kurabilirsin.
+   Sanal ortam sadece bu projenin paketlerini diğer projelerden izole tutar.
 
    ```bash
    python -m venv .venv
@@ -55,16 +54,14 @@ yapabilen bir RAG (Retrieval-Augmented Generation) web arayüzü.
 4. API key'ini ayarla
 
    [Google AI Studio](https://aistudio.google.com/apikey)'dan ücretsiz bir
-   API key al. Proje kökünde `.env.example` dosyasını `.env` olarak kopyala
-   ve içine key'ini yaz:
-
-   ```bash
-   cp .env.example .env
-   ```
+   API key al. Proje kökünde `.env` adında bir dosya oluştur, içine key'ini
+   yaz:
 
    ```
    GOOGLE_API_KEY=senin-key-in
    ```
+
+   Örnek ve açıklamalar için `.env.example` dosyasına bakabilirsin.
 
    **Key kod içine asla yazılmaz** - `.env` dosyası `.gitignore`'da olduğu
    için repoya gitmez. Birden fazla key eklemek istersen (kota dolunca
@@ -73,8 +70,9 @@ yapabilen bir RAG (Retrieval-Augmented Generation) web arayüzü.
 
 5. Datasheet'lerini ekle
 
-   PDF dosyalarını `datasheets/` klasörüne kopyala (bu klasördeki PDF'ler
-   repoya dahil değildir, üretici dökümanları olduğu için).
+   `datasheets/` klasörü repoda boş gelir (içindeki PDF'ler üretici
+   dökümanları olduğu için repoya dahil edilmez). Kendi PDF dosyalarını bu
+   klasöre kopyala.
 
 6. PDF'leri işle (embed et)
 
@@ -93,6 +91,25 @@ streamlit run app.py
 ```
 
 Tarayıcı otomatik açılmazsa `http://localhost:8501` adresine git.
+
+## Limitler ve bilinen kısıtlar
+
+- **Ücretsiz API kotası**: Google AI Studio'nun ücretsiz katmanında dakika/gün
+  başına istek sınırı var, güncel değerler zaman içinde değişebiliyor - kendi
+  hesabındaki güncel limitleri [ai.google.dev/gemini-api/docs/rate-limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+  üzerinden kontrol et. Kota dolarsa sistem `.env`'deki sıradaki key'e, o da
+  olmazsa yedek modele otomatik geçer (`llm_istemci.py`), ama tüm key'ler
+  tükenirse sorgu hata verir.
+- **Taranmış/resimli PDF**: pdfplumber sadece metin katmanı olan PDF'lerden
+  metin çıkarabilir, OCR yapmaz - taranmış bir datasheet embed edilmeden
+  atlanır.
+- **Cevap kapsamı**: model sadece embed edilmiş datasheet'lerdeki bilgiye
+  dayanarak cevap verir; aradığın bilgi hiçbir datasheet'te yoksa "bilgi
+  bulunamadı" der, tahmin yürütmez.
+- **İlk çalıştırma**: embedding modeli (~1 GB) HuggingFace'ten bir kereliğine
+  iner, internet bağlantısı gerekir.
+- **Ölçek**: bu bir POC/prototip. ChromaDB yerel dosya tabanlı ve tek
+  kullanıcı için düşünüldü; çok kullanıcılı/sunucu kurulumu hedeflenmedi.
 
 ## Yeni datasheet ekleme
 
