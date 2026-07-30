@@ -146,6 +146,9 @@ def yuklenen_pdfi_kaydet(uploaded_file) -> str:
     Otomatik embed yapmiyor: embed islemi model inference gerektirdigi icin
     yavas, bu yuzden kullanici embed_kaydet.py'yi ayrica calistiriyor.
     """
+    # Klasor repoda .gitkeep ile geliyor ama silinmis/tasinmis olabilir -
+    # yoksa open() FileNotFoundError atar.
+    os.makedirs(DATASHEET_KLASORU, exist_ok=True)
     hedef_yol = os.path.join(DATASHEET_KLASORU, uploaded_file.name)
     with open(hedef_yol, "wb") as f:
         f.write(uploaded_file.getbuffer())

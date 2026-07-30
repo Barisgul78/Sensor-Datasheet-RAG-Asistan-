@@ -100,6 +100,10 @@ if __name__ == "__main__":
     )
     model = SentenceTransformer(MODEL_ADI)
 
+    # Klasor repoda .gitkeep ile geliyor ama silinmis/tasinmis olabilir -
+    # yoksa glob patlamaz ama asagidaki "bulunamadi" mesaji kafa karistirir.
+    os.makedirs(DATASHEET_KLASORU, exist_ok=True)
+
     pdf_yollari = sorted(glob.glob(os.path.join(DATASHEET_KLASORU, "*.pdf")))
     if not pdf_yollari:
         print(f"{DATASHEET_KLASORU} klasorunde PDF bulunamadi.")
