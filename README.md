@@ -92,6 +92,11 @@ streamlit run app.py
 
 Tarayıcı otomatik açılmazsa `http://localhost:8501` adresine git.
 
+İlk açılışta embedding modeli belleğe yüklenene kadar (~10-30 saniye) arayüz
+eksik/bozuk görünebilir (widget'lar yerine kırmızı hata kutuları, ikonlar düz
+yazı). Sayfayı yenilemek (F5) yeterli - sonraki açılışlarda model zaten
+yüklü olduğu için bu görünmez.
+
 ## Limitler ve bilinen kısıtlar
 
 - **Ücretsiz API kotası**: Google AI Studio'nun ücretsiz katmanında dakika/gün
@@ -160,3 +165,4 @@ yanlış kullanmış) kaynaklı olduğunu teşhis etmek için kullanılabilir.
 | "GOOGLE_API_KEY bulunamadı" | `.env` dosyası yok veya proje kökünde değil |
 | İlk çalıştırma çok yavaş | Embedding modeli (~1 GB) HuggingFace'ten bir kereliğine iniyor |
 | "metin çıkarılamadı, atlandı" uyarısı | Taranmış/resimli PDF - pdfplumber metin bulamıyor, OCR gerekir |
+| İlk açılışta widget'lar yerine "Failed to fetch dynamically imported module" hatası, ikonların yazı olarak görünmesi, ham CSS metni | Embedding modeli ilk yüklenirken arayüzün JS parçaları inemiyor. **F5** yeterli, ikinci açılışlarda olmaz |
