@@ -444,7 +444,17 @@ with st.container(key="ust_baslik"):
 # kullanici tam bu calismada soru sormussa (soru dolu) bos ekran banner'ini
 # gostermemek. Aksi halde banner, henuz mesajlar listesine eklenmemis yeni
 # soru-cevapla ayni ekranda ust uste gorunuyordu.
-soru = st.chat_input("Sensör hakkında bir soru sorun (örn. \"LMP91000'in besleme voltajı nedir?\")")
+# Hic datasheet yoksa soru kutusu kapatiliyor: sorgu bos bir koleksiyona
+# gidip hicbir chunk bulamaz, modele bos baglamla gitmek de kaynaksiz
+# (uydurma) cevap riski demek. Hata gosterip duzeltmek yerine sorunun
+# sorulmasini bastan engelliyoruz, placeholder da ne yapilmasi gerektigini
+# soyluyor.
+datasheet_yok = kaynak_sayisi == 0
+soru = st.chat_input(
+    "Önce sol panelden bir datasheet ekleyin" if datasheet_yok
+    else "Sensör hakkında bir soru sorun (örn. \"Çıkış tipi nedir?\")",
+    disabled=datasheet_yok,
+)
 
 # Sohbet mesajlari sabit yukseklikli, kendi ic kaydirma cubuguna sahip bir
 # kutuya alindi (st.container(height=...) - Streamlit'in resmi/desteklenen
@@ -466,10 +476,14 @@ with st.container(height=650, key="sohbet_alani"):
                     st.markdown(":material/chat_bubble:")
                 st.markdown("**Henüz bir soru sorulmadı**")
                 st.caption("Yüklenen datasheet'ler hakkında aşağıdan bir soru yazarak başlayın.")
+                # Ornekler yuklu datasheet setiyle uyumlu olmali - LMP91000/
+                # TMP117 gibi sette olmayan bir sensor sorulursa ilk deneme
+                # "bilgi bulunamadi" doner. Datasheet seti degisirse bu ucu
+                # de guncelle.
                 st.markdown(
-                    ":gray-badge[LMP91000'in besleme voltajı nedir?] "
-                    ":gray-badge[TMP117 çalışma sıcaklığı aralığı?] "
-                    ":gray-badge[Çıkış tipi nedir?]"
+                    ":gray-badge[Çıkış tipi nedir?] "
+                    ":gray-badge[Çalışma sıcaklığı aralığı nedir?] "
+                    ":gray-badge[Beklenen ömrü nedir?]"
                 )
 
     for indeks, mesaj in enumerate(st.session_state.mesajlar):
@@ -502,6 +516,19 @@ with st.container(height=650, key="sohbet_alani"):
         with st.chat_message("assistant"):
             with st.spinner("Yanıt hazırlanıyor..."):
                 chunklar, metadatalar, distanceler = alakali_chunklari_bul(soru, koleksiyon, model)
+
+                # Guvenlik agi: normalde yukaridaki disabled chat_input buraya
+                # gelinmesini engelliyor, ama datasheet silme dialog icinde
+                # st.rerun(scope="fragment") ile yapiliyor - o rerun ana
+                # script'i (dolayisiyla disabled hesabini) yeniden calistirmaz.
+                # Chunk gelmediyse modele hic gitmiyoruz: bos baglamla cagirmak
+                # modelin kendi genel bilgisinden cevap uretmesine yol acar.
+                if not chunklar:
+                    st.warning("Yüklü datasheet yok. Sol panelden bir PDF ekleyip "
+                               "'Verileri yenile' butonuna basın.")
+                    st.session_state.mesajlar.pop()  # soru geri alinir, sonra tekrar sorulabilsin
+                    st.stop()
+
                 try:
                     cevap, kullanilan_model, olaylar = cevap_uret(
                         soru, chunklar, metadatalar,

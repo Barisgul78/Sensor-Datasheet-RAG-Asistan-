@@ -79,6 +79,14 @@ def alakali_chunklari_bul(soru: str, koleksiyon, model: SentenceTransformer):
         tum_metadatalar.extend(sonuc["metadatas"][0])
         tum_distanceler.extend(sonuc["distances"][0])
 
+    # Koleksiyon bos olabilir (orn. tum datasheet'ler arayuzden silinmis; silme
+    # chunk'lari temizler ama koleksiyonun kendisini kaldirmaz). O durumda
+    # dongu hic calismaz, tum_distanceler bos kalir ve asagidaki
+    # distanceler[0] IndexError atardi. Bos uclu donuluyor, cagiran taraf
+    # "hic chunk bulunamadi" durumunu kendi ele aliyor.
+    if not tum_distanceler:
+        return [], [], []
+
     sirali = sorted(zip(tum_distanceler, tum_chunklar, tum_metadatalar), key=lambda x: x[0])
     distanceler = [d for d, _, _ in sirali]
     chunklar = [c for _, c, _ in sirali]

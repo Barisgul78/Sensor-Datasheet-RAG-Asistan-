@@ -3,7 +3,10 @@ PDF datasheet dosyalarindan metin cikarma.
 Amac: RAG sistemine gecmeden once, PDF'lerin tum sayfalarindaki metni
 tek bir string olarak elde etmek.
 """
+import glob
+import os
 import re
+import sys
 
 import pdfplumber
 
@@ -124,8 +127,22 @@ def isaretleri_temizle(chunk: str) -> str:
 
 
 if __name__ == "__main__":
-    sayfalar = pdf_metni_cikar(r"datasheets/ornek.pdf")
-    print(f"{len(sayfalar)} sayfa okundu. Ilk sayfa:")
+    # Windows konsolu (cp1254 vb.) datasheet'teki bazi ozel unicode
+    # karakterleri basarken cokebiliyordu, o yuzden utf-8'e zorlaniyor
+    # (rag_sorgu.py'deki ayni onlem).
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    # Sabit, kisisel bir dosya yolu yerine datasheets/ klasorundeki ilk PDF
+    # kullaniliyor - aksi halde bu script baska bir bilgisayarda calisamazdi.
+    # "datasheets" burada elle yazildi (embed_kaydet.DATASHEET_KLASORU
+    # kullanilmadi): embed_kaydet zaten bu dosyayi import ediyor, tersi
+    # yonde bir import donguye girerdi.
+    pdf_yollari = sorted(glob.glob(os.path.join("datasheets", "*.pdf")))
+    if not pdf_yollari:
+        raise SystemExit("datasheets/ klasorunde PDF yok, test icin bir PDF ekle.")
+
+    sayfalar = pdf_metni_cikar(pdf_yollari[0])
+    print(f"{os.path.basename(pdf_yollari[0])}: {len(sayfalar)} sayfa okundu. Ilk sayfa:")
     print(sayfalar[0][1][:500])
 
     birlesik = birlesik_metin_olustur(sayfalar)
