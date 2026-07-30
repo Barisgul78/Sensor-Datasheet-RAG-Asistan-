@@ -81,12 +81,22 @@ def sohbet_listesi_al() -> list[dict]:
 
 
 def sohbet_yukle(sohbet_id: str) -> list[dict]:
-    """Verilen sohbetin mesaj listesini dondurur, yoksa bos liste."""
+    """Verilen sohbetin mesaj listesini dondurur, yoksa/bozuksa bos liste.
+
+    sohbet_listesi_al() ile ayni bozuk-dosya toleransi: yazma sirasinda
+    kesilen bir dosya (orn. uygulama zorla kapatilirsa) gecersiz JSON
+    birakabilir. Liste bu durumu zaten atlayip gosteriyordu ama o an
+    onbellekte duran eski bir sohbete tiklanirsa buradaki json.load
+    yakalanmadan patlayip tum uygulamayi cokertiyordu.
+    """
     yol = _dosya_yolu(sohbet_id)
     if not os.path.exists(yol):
         return []
-    with open(yol, encoding="utf-8") as f:
-        return json.load(f)["mesajlar"]
+    try:
+        with open(yol, encoding="utf-8") as f:
+            return json.load(f)["mesajlar"]
+    except (json.JSONDecodeError, OSError):
+        return []
 
 
 def sohbet_sil(sohbet_id: str) -> None:
